@@ -20,6 +20,98 @@
       </tags>
   </entry>
   <entry>
+    <title>量化学习</title>
+    <url>/2026/09/10/%E9%87%8F%E5%8C%96%E5%AD%A6%E4%B9%A0/</url>
+    <content><![CDATA[<p>开个新坑速通一下量化，目标最终实现完善的DCCRN量化</p>
+<p>由于DCCRN实现较为复杂，我们先从简单的ResNet入手</p>
+<h1 id="量化对象与原理"><a href="#量化对象与原理" class="headerlink" title="量化对象与原理"></a>量化对象与原理</h1><p>在对一个模型进行量化前，我们肯定首先需要理清模型本身的结构、流程和涉及组件，并<strong>分析哪里可能是模型计算的瓶颈区</strong>。对于任何一个模型，我们的量化对象主要可以分为：</p>
+<ul>
+<li><p>网络组件：即Linear，卷积、LSTM或是attention这类网络的核心构件，也是主要的量化对象</p>
+</li>
+<li><p>norm：即各类标准化，神经网络中所有标准化（BN，LN，GN，IN）表达公式都可以写为：</p>
+<script type="math/tex; mode=display">
+y = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \cdot \gamma + \beta</script><p>其中γ和β是可学习参数，量化norm的意义就是将norm计算fold进前面的网络权重中，这样理论上可以直接省去BN这个计算（包括减均值、除标准差等，后面细说），<strong>减少算子数量、内存独写和推理延迟</strong></p>
+</li>
+<li><p>激活值：将激活值的范围<strong>映射</strong>到当前的量化分布上</p>
+</li>
+<li><p>池化：也是将输出数值控制在当前的量化范围内，比较容易实现</p>
+</li>
+<li><p>其他：由网络本身结构确定，例如残差连接，跳跃连接，也需要控制数值范围</p>
+</li>
+</ul>
+<h2 id="核心公式"><a href="#核心公式" class="headerlink" title="核心公式"></a>核心公式</h2><h3 id="对称量化"><a href="#对称量化" class="headerlink" title="对称量化"></a>对称量化</h3><script type="math/tex; mode=display">
+q=\text{round}(\frac x s)</script><p>其中round为四舍五入，s为量化因子scale：</p>
+<script type="math/tex; mode=display">
+s=\frac {max(|x_{min}|,|x_{max}|)}{127}</script><p>由于分子是取最大值，因此量化范围为对称范围；例如原本x∈[-0.8,1]，对称量化的实际范围仍为[-1,1]，<strong>会浪费一部分区间</strong></p>
+<h3 id="非对称量化"><a href="#非对称量化" class="headerlink" title="非对称量化"></a>非对称量化</h3><script type="math/tex; mode=display">
+q=\text{round}(\frac x s)+z</script><script type="math/tex; mode=display">
+s=\frac {x_{max}-x_{min}}{255}</script><script type="math/tex; mode=display">
+z=\text{round}(\frac{q_{min}-x_{min}}{s})</script><p>其中q_min通常就是0</p>
+<p>非对称量化可以更充分利用原本的数据区间，量化范围就等于数据本身的最小值到最大值</p>
+<h3 id="使用对象"><a href="#使用对象" class="headerlink" title="使用对象"></a>使用对象</h3><p>对于神经网络的权重，其本身分布就接近对称，因此可以直接使用简单的对称量化（当然具体要看情况）；而对于激活值，<strong>很多激活值本身大部分范围（或全部）都是≥0的，因此要使用非对称</strong></p>
+<h3 id="反量化"><a href="#反量化" class="headerlink" title="反量化"></a>反量化</h3><script type="math/tex; mode=display">
+x≈s(q-z)</script><h3 id="per-channel和per-tensor计算"><a href="#per-channel和per-tensor计算" class="headerlink" title="per channel和per tensor计算"></a>per channel和per tensor计算</h3><p>就是scale的计算范围是逐通道还是直接在整个张量上算，对于卷积权重，每个通道可能分布差异较大，优先per channel；对于激活值，则优先效率更高的per tensor</p>
+<h3 id="BN-folding"><a href="#BN-folding" class="headerlink" title="BN folding"></a>BN folding</h3><p>对于Batch norm，其通常是配合卷积一起出现的，由norm的公式，我们可以整理为：</p>
+<script type="math/tex; mode=display">
+y = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \cdot \gamma + \beta=ax_{convOut}+b</script><p>而卷积本身又是：</p>
+<script type="math/tex; mode=display">
+x_{convOut}=W *x+b_{conv}</script><p>那么BN本身其实就可以融合进卷积当中：</p>
+<script type="math/tex; mode=display">
+y=aW*x+(ab_{conv}+b)=W'*x+b'</script><h4 id="关于BN和其他norm的不同"><a href="#关于BN和其他norm的不同" class="headerlink" title="关于BN和其他norm的不同"></a>关于BN和其他norm的不同</h4><p>在默认情况下，BN在推理阶段使用的方差和均值均是在训练过程中计算的累计均值，<strong>是固定值</strong>，因此在推理阶段其本身就是一个线性变换；<strong><u>而其他的norm在推理过程中使用的均值方差由当前输入值计算而来，folding难度更高</u></strong></p>
+<h2 id="模型评估"><a href="#模型评估" class="headerlink" title="模型评估"></a>模型评估</h2><p>在量化之前，先评估模型每一层的参数量，计算量，明确我们的量化对象，对于参数量大，计算量大的模块是我们的主要量化目标</p>
+<h2 id="量化后端"><a href="#量化后端" class="headerlink" title="量化后端"></a>量化后端</h2><p>目前我的PC只有FBGEMM和ONEDNN</p>
+<h1 id="完全调用torch-API实现PTQ"><a href="#完全调用torch-API实现PTQ" class="headerlink" title="完全调用torch API实现PTQ"></a>完全调用torch API实现PTQ</h1><p>在该节中，我们使用torch 的FX Graph Mode相关api全自动实现resnet的量化</p>
+<figure class="highlight python"><table><tr><td class="code"><pre><span class="line"><span class="comment"># ====================== 核心流程 ======================</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">ptq_quantize</span>(<span class="params">model, calibration_data, backend=<span class="string">&quot;fbgemm&quot;</span></span>):</span><br><span class="line">    </span><br><span class="line">    <span class="comment">#PTQ 三步走: prepare_fx → calibrate → convert_fx。</span></span><br><span class="line">	</span><br><span class="line">    <span class="comment"># 取一个样本用于 FX trace</span></span><br><span class="line">    example_input = calibration_data[:<span class="number">1</span>]</span><br><span class="line">    model.<span class="built_in">eval</span>()</span><br><span class="line"></span><br><span class="line">    <span class="comment"># ---- Step 1: 插入 Observer (prepare_fx) ----</span></span><br><span class="line">    qconfig = get_default_qconfig(backend)</span><br><span class="line">    qconfig_mapping = QConfigMapping().set_global(qconfig)</span><br><span class="line"></span><br><span class="line">    prepared_model = prepare_fx(</span><br><span class="line">        model,</span><br><span class="line">        qconfig_mapping,</span><br><span class="line">        example_inputs=(example_input,),</span><br><span class="line">    )</span><br><span class="line"></span><br><span class="line">    <span class="comment"># ---- Step 2: 校准 ----</span></span><br><span class="line">    <span class="comment"># 用一批数据跑前向传播，Observer 在这过程中收集统计信息</span></span><br><span class="line">    <span class="comment"># 不需要标签，不需要很多数据，256~1024 个样本即可</span></span><br><span class="line">    prepared_model.<span class="built_in">eval</span>()</span><br><span class="line">    <span class="keyword">with</span> torch.no_grad():</span><br><span class="line">        <span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">0</span>, <span class="built_in">len</span>(calibration_data), <span class="number">32</span>):</span><br><span class="line">            batch = calibration_data[i:i + <span class="number">32</span>]</span><br><span class="line">            prepared_model(batch)</span><br><span class="line"></span><br><span class="line">            </span><br><span class="line">    <span class="comment"># ---- Step 3: 转换 ----</span></span><br><span class="line">    <span class="comment"># 根据 Observer 收集的统计信息计算 scale/zero_point</span></span><br><span class="line">    <span class="comment"># 将 FP32 权重量化为 INT8，插入 quantize/dequantize 节点</span></span><br><span class="line">    <span class="built_in">print</span>(<span class="string">&quot;[Step 3/3] 转换为 INT8 模型 (convert_fx)&quot;</span>)</span><br><span class="line">    quantized_model = convert_fx(prepared_model)</span><br><span class="line"></span><br><span class="line">    <span class="built_in">print</span>(<span class="string">&quot;完成!&quot;</span>)</span><br><span class="line">    <span class="keyword">return</span> quantized_model</span><br></pre></td></tr></table></figure>
+<h2 id="step-1"><a href="#step-1" class="headerlink" title="step 1"></a>step 1</h2><figure class="highlight python"><table><tr><td class="code"><pre><span class="line">qconfig = get_default_qconfig(backend)</span><br><span class="line">qconfig_mapping = QConfigMapping().set_global(qconfig)</span><br></pre></td></tr></table></figure>
+<ul>
+<li>qconfig:根据指定的后端，获取一套默认的量化配置，规定量化的规则（<strong><u>INT8就在这里指定</u></strong>），例如权重、激活值怎么量化、使用什么observer等等</li>
+<li>qconfig_mapping：这个 QConfig 应该应用到模型中的哪些算子<strong>（确定量化位置）</strong>，set_global则是默认整个模型都用qconfig</li>
+</ul>
+<p>总结：<strong>QConfig：规定“怎么量化“；QConfigMapping：规定“哪些模块使用哪个 QConfig”</strong></p>
+<figure class="highlight python"><table><tr><td class="code"><pre><span class="line">prepared_model = prepare_fx(</span><br><span class="line">    model,</span><br><span class="line">    qconfig_mapping,</span><br><span class="line">    example_inputs=(example_input,),</span><br><span class="line">) <span class="comment">#插入Observer，进行BN folding</span></span><br></pre></td></tr></table></figure>
+<p>这一步可以理解为使用torch的fx工具观测模型的具体量化结构，也就是一种可分析、可修改的计算图（例如Conv → BN → ReLU这样的结构）</p>
+<p>在获得量化计算图、量化位置和样本输入（确认输入形状，随便输入一个随机值都可以）后，<strong>prepare_fx会在要做量化的位置插入Observer</strong>，Observer会在后续校准过程中统计min/max值用于量化计算</p>
+<p>另外，<strong>BN folding也会在这里自动进行</strong></p>
+<h3 id="自定义Q-config"><a href="#自定义Q-config" class="headerlink" title="自定义Q config"></a>自定义Q config</h3><p>我们之前使用的是<code>get_default_qconfig(backend)</code>，即默认量化配置，现在我们进行一个自定义配置：</p>
+<figure class="highlight python"><table><tr><td class="code"><pre><span class="line"><span class="keyword">from</span> torch.ao.quantization <span class="keyword">import</span> QConfig</span><br><span class="line"><span class="keyword">from</span> torch.ao.quantization.observer <span class="keyword">import</span> (</span><br><span class="line">    MinMaxObserver,  <span class="comment">#常规tensor ob</span></span><br><span class="line">    PerChannelMinMaxObserver, <span class="comment">#逐通道ob</span></span><br><span class="line">    HistogramObserver,  <span class="comment">#  更强，会统计分布情况，将量化范围放在主要分布区间</span></span><br><span class="line">)</span><br><span class="line">defualt_config = get_default_qconfig(backend)</span><br><span class="line">My_Qconfig_1 = QConfig(</span><br><span class="line">    	activation=HistogramObserver.with_args(dtype=torch.qint8),</span><br><span class="line">    	weight=PerChannelMinMaxObserver.with_args(</span><br><span class="line">        	qscheme=torch.per_channel_symmetric, <span class="comment">#symmetric为对称量化</span></span><br><span class="line">        	dtype=torch.qint8,</span><br><span class="line">        	reduce_range=<span class="literal">False</span>,</span><br><span class="line">    	)</span><br><span class="line">)</span><br><span class="line">qconfig_mapping = (</span><br><span class="line">    QConfigMapping()</span><br><span class="line">    .set_global(defualt_config)	<span class="comment">#未说明则用默认config</span></span><br><span class="line">    .set_object_type(nn.Conv2d, My_Qconfig_1) <span class="comment">#卷积层用自定义</span></span><br><span class="line">    .set_object_type(nn.BatchNorm2d, <span class="literal">None</span>) <span class="comment">#None为不量化</span></span><br><span class="line">    .set_object_type(nn.LSTM, <span class="literal">None</span>)</span><br><span class="line">    .set_module_name(<span class="string">&quot;conv1&quot;</span>, <span class="literal">None</span>) <span class="comment">#也可以根据module的名字更具体的选择</span></span><br><span class="line">    <span class="comment">#.set_module_name_regex(&quot;layer1.*&quot;, My_Qconfig_1) #对某一层</span></span><br><span class="line">)</span><br><span class="line"></span><br><span class="line"><span class="string">&quot;&quot;&quot;</span></span><br><span class="line"><span class="string"></span></span><br><span class="line"><span class="string">prepared_model = prepare_fx(</span></span><br><span class="line"><span class="string">    model,</span></span><br><span class="line"><span class="string">    qconfig_mapping,</span></span><br><span class="line"><span class="string">    example_inputs=(example_input,),</span></span><br><span class="line"><span class="string">)</span></span><br><span class="line"><span class="string">.....</span></span><br><span class="line"><span class="string"></span></span><br><span class="line"><span class="string">&quot;&quot;&quot;</span></span><br><span class="line"></span><br></pre></td></tr></table></figure>
+<h2 id="step-2-calibration"><a href="#step-2-calibration" class="headerlink" title="step 2  calibration"></a>step 2  calibration</h2><p>后续要操作的模型都是prepared_model，这时需要一批能代表整个数据集的数据，来校准量化范围。这一步比较简单</p>
+<h2 id="step-3"><a href="#step-3" class="headerlink" title="step 3"></a>step 3</h2><p>已插入的Observer会自动保存统计值，<code>convert_fx</code>会自动根据这些值将模型转换为量化模型</p>
+<h2 id="总结一下"><a href="#总结一下" class="headerlink" title="总结一下"></a>总结一下</h2><p>这里的量化步骤大概就是：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">制定量化规则（这里是直接用的默认方案）-&gt; 插入 Observer -&gt; calibration校准  -&gt;执行量化</span><br></pre></td></tr></table></figure>
+<h2 id="DCCRN中的-BN-folding难题"><a href="#DCCRN中的-BN-folding难题" class="headerlink" title="DCCRN中的 BN folding难题"></a>DCCRN中的 BN folding难题</h2><p>在DCCRN中，complex conv大概流程是：</p>
+<figure class="highlight python"><table><tr><td class="code"><pre><span class="line">real2real = self.real_conv(real,)</span><br><span class="line">imag2imag = self.imag_conv(imag,)</span><br><span class="line"></span><br><span class="line">real2imag = self.imag_conv(real)</span><br><span class="line">imag2real = self.real_conv(imag)</span><br><span class="line"></span><br><span class="line">real = real2real - imag2imag</span><br><span class="line">imag = real2imag + imag2real</span><br><span class="line">out = torch.cat([real, imag], self.complex_axis)</span><br></pre></td></tr></table></figure>
+<p>也就是说，对于一个卷积层，例如real_conv，其中每一个卷积核W，都同时作用于2个输入，并且这2个输出最后也分别到了不同的通道channel（r2r进入了real，i2r进入了imag，real和imag是cat关系），因此最后这2个输入在BN中也对应了2套参数，也就是说，对于有C个卷积核的conv，对应了2C个scale，而对于BN folding：</p>
+<script type="math/tex; mode=display">
+y=aW*x+(ab_{conv}+b)=W'*x+b'</script><p><strong><u>一个W’只能融合一个a</u></strong></p>
+<p>也就是说，我们这里根本没办法直接融合！<strong><u>想融合的话，我们就必须再添加一倍的新conv，这个新conv仅在推理中使用，加载训练好的参数，W分开融合，但这样卷积的权重存储就会直接翻倍，这与我们量化的初衷相矛盾</u></strong></p>
+<p>因此这里的最佳思路就是不进行BN fold，那BN是否需要INT8量化呢？</p>
+<p><strong><u>对于不同的算子（Conv，linear..)，量化后端有不同的INT8 kernel，可以理解为专门为这个算子设计的“量化快速通道”，</u></strong>而folding过后，就可以直接使用conv 算子（因为BN参数融合进W了），这也是现在的常见推理后端倾向于的做法；而如果不folding，有些后端可能没有针对BN做专门的INT8 kernel优化，导致性能受阻；因此，</p>
+<p><strong>如果不folding，BN还是保持fp32比较好</strong></p>
+<h1 id="在以上基础上进行QAT"><a href="#在以上基础上进行QAT" class="headerlink" title="在以上基础上进行QAT"></a>在以上基础上进行QAT</h1><p>PTQ是对训练好的模型直接量化，因此如果任务比较复杂时，在量化-反量化的过程中，就会产生较大的精度损失，也就是量化误差；因此，为了解决”模型从没见过量化误差”这个问题，<strong><u>QAT提出在训练的过程中就让模型看到量化误差，从而进行学习</u></strong></p>
+<p>可以从以下公式简单理解：</p>
+<script type="math/tex; mode=display">
+\hat W=Dequant(Quant(W))</script><p><strong><u>在训练过程中权重仍按照FP32维护，但其在forward的过程中，就已经引入了量化带来的误差</u></strong></p>
+<p>QAT代码体现就是PTQ的流程加入到训练中：</p>
+<figure class="highlight python"><table><tr><td class="code"><pre><span class="line">My_Qconfig_1 = QConfig(</span><br><span class="line">    	activation=HistogramObserver.with_args(dtype=torch.qint8),</span><br><span class="line">    	weight=PerChannelMinMaxObserver.with_args(</span><br><span class="line">        	qscheme=torch.per_channel_symmetric, <span class="comment">#symmetric为对称量化</span></span><br><span class="line">        	dtype=torch.qint8,</span><br><span class="line">        	reduce_range=<span class="literal">False</span>,</span><br><span class="line">    	)</span><br><span class="line">)</span><br><span class="line">qconfig_mapping = (</span><br><span class="line">    QConfigMapping()</span><br><span class="line">    .set_global(My_Qconfig_1)</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">qat_model = prepare_qat_fx( <span class="comment">#QAT有专门的API接口</span></span><br><span class="line">    model,</span><br><span class="line">    qconfig_mapping,</span><br><span class="line">    example_inputs=(example_input,)</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">optimizer = torch.optim.Adam(</span><br><span class="line">    qat_model.parameters(), <span class="comment">#使用fake q 的模型参数</span></span><br><span class="line">    lr=<span class="number">1e-4</span></span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">qat_model.train()</span><br><span class="line"><span class="keyword">for</span> x, target <span class="keyword">in</span> train_loader:</span><br><span class="line">    optimizer.zero_grad()</span><br><span class="line">    output = qat_model(x)</span><br><span class="line">    loss = criterion(output, target)</span><br><span class="line">    loss.backward()</span><br><span class="line">    optimizer.step()</span><br><span class="line"></span><br><span class="line">qat_model.<span class="built_in">eval</span>()</span><br><span class="line">quantized_model = convert_fx(qat_model)<span class="comment">#训练完成后转换为真正的量化模型</span></span><br></pre></td></tr></table></figure>
+<p>在QAT过程中，observer会在每个batch中都不断积累更新，配合fake quant</p>
+<h1 id="用torch-的FX-Graph-Mode实现DCCRN的PTQ"><a href="#用torch-的FX-Graph-Mode实现DCCRN的PTQ" class="headerlink" title="用torch 的FX Graph Mode实现DCCRN的PTQ"></a>用torch 的FX Graph Mode实现DCCRN的PTQ</h1><p>要想直接调用API实现DCCRN量化有几个问题（除了上面讲到的BN folding）</p>
+<ul>
+<li><strong>FBGEMM 对 ConvTranspose 不支持使用pre-channel 进行量化</strong></li>
+<li><strong>DCCRN本身的complexConv是自封装的，FX本身无法直接识别</strong></li>
+<li><strong><u>复数LSTM对于FX来说无法直接跟踪（即使只量化Conv，FX也会跟踪完整的模型结构）</u></strong></li>
+</ul>
+<p>对于第一个问题，我们只需要将encoder和decoder的qconfig分开配置即可：</p>
+<figure class="highlight python"><table><tr><td class="code"><pre><span class="line">encoder_qconfig = get_default_qconfig(backend)</span><br><span class="line"></span><br><span class="line"><span class="comment"># Decoder qconfig: ConvTranspose2d 只支持 per-tensor 权重</span></span><br><span class="line">decoder_qconfig = QConfig(</span><br><span class="line">    activation=MinMaxObserver.with_args(</span><br><span class="line">        dtype=torch.quint8,</span><br><span class="line">        qscheme=torch.per_tensor_affine,</span><br><span class="line">        reduce_range=<span class="literal">False</span>,</span><br><span class="line">    ),</span><br><span class="line">    weight=MinMaxObserver.with_args(</span><br><span class="line">        dtype=torch.qint8,</span><br><span class="line">        qscheme=torch.per_tensor_symmetric,</span><br><span class="line">    ),</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
+<p>对于第二个问题，我们刚刚提到可以直接通过module的名字来寻找量化位置，因此我们可以：</p>
+<figure class="highlight python"><table><tr><td class="code"><pre><span class="line">encoder_names = []</span><br><span class="line">decoder_names = []</span><br><span class="line"></span><br><span class="line"><span class="comment">#torch的name_modules()命名规范： </span></span><br><span class="line"><span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="built_in">len</span>(model.encoder)):		</span><br><span class="line">    encoder_names.append(<span class="string">f&quot;encoder.<span class="subst">&#123;i&#125;</span>.0.real_conv&quot;</span>)</span><br><span class="line">    encoder_names.append(<span class="string">f&quot;encoder.<span class="subst">&#123;i&#125;</span>.0.imag_conv&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="built_in">len</span>(model.decoder)):</span><br><span class="line">    decoder_names.append(<span class="string">f&quot;decoder.<span class="subst">&#123;i&#125;</span>.0.real_conv&quot;</span>)</span><br><span class="line">    decoder_names.append(<span class="string">f&quot;decoder.<span class="subst">&#123;i&#125;</span>.0.imag_conv&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment">#全局默认不量化</span></span><br><span class="line">qconfig_mapping = QConfigMapping().set_global(<span class="literal">None</span>)</span><br><span class="line"><span class="comment">#逐层映射</span></span><br><span class="line"><span class="keyword">for</span> name <span class="keyword">in</span> encoder_names:</span><br><span class="line">    qconfig_mapping.set_module_name(name, encoder_qconfig)</span><br><span class="line"><span class="keyword">for</span> name <span class="keyword">in</span> decoder_names:</span><br><span class="line">    qconfig_mapping.set_module_name(name, decoder_qconfig)</span><br><span class="line">    </span><br><span class="line"></span><br><span class="line">prepared_model = prepare_fx(</span><br><span class="line">    model,</span><br><span class="line">    qconfig_mapping,</span><br><span class="line">    example_inputs=(example_input,),</span><br><span class="line">)</span><br><span class="line"><span class="comment">#校准。。。</span></span><br><span class="line"><span class="comment">#转化</span></span><br><span class="line">quantized_model = convert_fx(prepared_model)</span><br></pre></td></tr></table></figure>
+<p>后续再进行校准和量化即可</p>
+<p>但纯调用<code>prepare_fx，convert_fx</code>在模型结构比较复杂时实在是很难使用，因此下一节，我们直接在模型内部进行更精细的量化</p>
+]]></content>
+      <tags>
+        <tag>深度学习</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>基于神经网络的波束形成方法</title>
     <url>/2026/07/10/beamform-network/</url>
     <content><![CDATA[<h1 id="FaSNet-filter-and-sum-network"><a href="#FaSNet-filter-and-sum-network" class="headerlink" title="FaSNet(filter-and-sum network)"></a>FaSNet(filter-and-sum network)</h1><h2 id="1-研究动机与问题"><a href="#1-研究动机与问题" class="headerlink" title="1. 研究动机与问题"></a>1. 研究动机与问题</h2><ul>
@@ -1561,7 +1653,7 @@ z(t) = A(t) e^{j\phi(t)}</script><p>此时，我们就获得了t时刻包络信�
 E(t) = |z(t)| = \sqrt{x(t)^2 + \hat{x}(t)^2}</script><p>该连线消除了高频载波的震荡，只保留了<strong>随时间缓慢变化的信号外壳。</strong></p>
 <p>对提取出的包络信号E(t)去除直流分量后进行<strong>傅里叶变换</strong>即可得到包络谱，根据以上分析，我们不难看出<strong>包络解调的优势就是可以观察到信号中的微弱、低频、冲击信号</strong>（低频解调），也就是说对于平稳信号，通常不需要该操作</p>
 <h1 id="倒频分离（频域包络分析）"><a href="#倒频分离（频域包络分析）" class="headerlink" title="倒频分离（频域包络分析）"></a>倒频分离（频域包络分析）</h1><p>首先，倒频的存在目的是为了分离激励源（高频载波）和系统响应（低频调制信号），和希尔伯特变换存在相似的地方。</p>
-<p><u><strong>希尔伯特变换是提取的时域包络</strong>，而倒频则是将频谱中的缓慢变化部分和快速振荡部分分开，也就是<strong>提取频域上的包络</strong></u></p>
+<p><u><strong>希尔伯特变换是提取的时域包络</strong>，而倒频则是将频谱中的缓慢变化部分和快速振荡部分分开，也就是<strong>提取频域上的包络的频率</strong></u></p>
 <p>在物理世界中，我们观测到的信号 y(t)$往往是<strong>激励源</strong> e(t)（如声带振动）与<strong>系统响应</strong> h(t)（如口腔声道形状）的<strong>卷积</strong>：</p>
 <script type="math/tex; mode=display">
 y(t) = e(t) * h(t)</script><p>在频域中，卷积变成了乘法：</p>
@@ -1572,13 +1664,20 @@ y(t) = e(t) * h(t)</script><p>在频域中，卷积变成了乘法：</p>
 <li><strong>低倒谱分量（Low-quefrency）</strong>：对应log|H(f)|，即频谱的缓慢变化部分（包络），代表声道形状或机械结构。</li>
 <li><strong>高倒谱分量（High-quefrency）</strong>：对应 log|E(f)|，即频谱的快速振荡部分，代表基音频率或周期性冲击。</li>
 </ul>
-<p>其实就可以理解为<strong>频谱的频谱</strong>，倒频谱最后会对这两个分量<strong>进行傅里叶逆变换</strong>，相当于把频谱的频谱重新边到了频域上，从而<strong>分离出在频域上被高频震荡掩盖的成分（例如被掩盖的基频和它的倍频）</strong></p>
+<p>通过取对数，频谱中的低频分量和高频分量就变成了加性关系，此时再进行IFFT后，我们就得到了倒频谱，<strong>倒频谱描述的是频谱中缓慢变化成分和振荡成分<u>所对应的频率</u></strong>，因此我们对倒频进行滤波即可分开低频区和高频区</p>
+<h2 id="Fbank"><a href="#Fbank" class="headerlink" title="Fbank"></a>Fbank</h2><p>Fbank其实就是上式中的频谱<strong>在mel尺度</strong>下的对数结果，<strong>其将频域转换为了加性结构，包含了频域包络和高频振荡的波形结构</strong>（倒频则是这个波形结构的频率值）</p>
 <h2 id="MFCC"><a href="#MFCC" class="headerlink" title="MFCC"></a>MFCC</h2><p>现在语音识别中常用的MFCC就是基于梅尔频谱的倒频谱</p>
 <p>在得到梅尔尺度上的频谱后：</p>
 <ul>
-<li>对每个滤波器能量取对数（这一步得到的是Fbank特征，也是一种可以直接用的特征）</li>
-<li>离散余弦变换：将对数频域特征<strong>转换到倒频域</strong>上</li>
-<li>保留低维：去掉倒频域的0阶系数和高频细节，<strong>保留低频包络</strong></li>
+<li><p>对每个滤波器能量取对数（这一步得到的是Fbank特征，也是一种可以直接用的特征）</p>
+</li>
+<li><p>离散余弦变换DCT：将对数频域特征<strong>转换到倒频域</strong>上</p>
+<script type="math/tex; mode=display">
+C[k]=\sum_{n=0}^{N-1}x[n]cos(\frac {\pi}{N}(n+\frac 1 2)k)</script><p>为什么不像倒频一样用ifft？因为经过 Mel Filter Bank 后，我们已经<strong>不是完整的、均匀线性频率采样的频谱</strong>，而DCT 非常适合对这种离散的 Log-Mel 能量进行压缩和去相关（可以理解成两种“压缩频谱的方法”。</p>
+<p><strong><u>离散余弦变换理解：类似傅里叶变换，傅里叶变换是投影到多组复数正交基上，DCT是投影到多组不同频的余弦基上</u></strong></p>
+</li>
+<li><p>保留低维：去掉倒频域的0阶系数和高频细节，<strong>保留低频包络信息</strong></p>
+</li>
 </ul>
 ]]></content>
       <tags>

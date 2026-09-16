@@ -278,6 +278,156 @@
   
   
   <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/09/10/%E9%87%8F%E5%8C%96%E5%AD%A6%E4%B9%A0/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/zoe.gif">
+      <meta itemprop="name" content="dhk">
+      <meta itemprop="description" content="记录一些学习日常">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="小董的BLOG">
+    </span>
+      <header class="post-header">
+        <h2 class="post-title" itemprop="name headline">
+          
+            <a href="/2026/09/10/%E9%87%8F%E5%8C%96%E5%AD%A6%E4%B9%A0/" class="post-title-link" itemprop="url">量化学习</a>
+        </h2>
+
+        <div class="post-meta">
+		  
+		  
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-calendar"></i>
+              </span>
+              <span class="post-meta-item-text">发表于</span>
+
+              <time title="创建时间：2026-09-10 11:05:15" itemprop="dateCreated datePublished" datetime="2026-09-10T11:05:15+08:00">2026-09-10</time>
+            </span>
+              <span class="post-meta-item">
+                <span class="post-meta-item-icon">
+                  <i class="far fa-calendar-check"></i>
+                </span>
+                <span class="post-meta-item-text">更新于</span>
+                <time title="修改时间：2026-09-11 18:29:56" itemprop="dateModified" datetime="2026-09-11T18:29:56+08:00">2026-09-11</time>
+              </span>
+
+          
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+      
+          <p>开个新坑速通一下量化，目标最终实现完善的DCCRN量化</p>
+<p>由于DCCRN实现较为复杂，我们先从简单的ResNet入手</p>
+<h1 id="量化对象与原理"><a href="#量化对象与原理" class="headerlink" title="量化对象与原理"></a>量化对象与原理</h1><p>在对一个模型进行量化前，我们肯定首先需要理清模型本身的结构、流程和涉及组件，并<strong>分析哪里可能是模型计算的瓶颈区</strong>。对于任何一个模型，我们的量化对象主要可以分为：</p>
+<ul>
+<li><p>网络组件：即Linear，卷积、LSTM或是attention这类网络的核心构件，也是主要的量化对象</p>
+</li>
+<li><p>norm：即各类标准化，神经网络中所有标准化（BN，LN，GN，IN）表达公式都可以写为：</p>
+<script type="math/tex; mode=display">
+y = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \cdot \gamma + \beta</script><p>其中γ和β是可学习参数，量化norm的意义就是将norm计算fold进前面的网络权重中，这样理论上可以直接省去BN这个计算（包括减均值、除标准差等，后面细说），<strong>减少算子数量、内存独写和推理延迟</strong></p>
+</li>
+<li><p>激活值：将激活值的范围<strong>映射</strong>到当前的量化分布上</p>
+</li>
+<li><p>池化：也是将输出数值控制在当前的量化范围内，比较容易实现</p>
+</li>
+<li><p>其他：由网络本身结构确定，例如残差连接，跳跃连接，也需要控制数值范围</p>
+</li>
+</ul>
+<h2 id="核心公式"><a href="#核心公式" class="headerlink" title="核心公式"></a>核心公式</h2><h3 id="对称量化"><a href="#对称量化" class="headerlink" title="对称量化"></a>对称量化</h3><script type="math/tex; mode=display">
+q=\text{round}(\frac x s)</script><p>其中round为四舍五入，s为量化因子scale：</p>
+<script type="math/tex; mode=display">
+s=\frac {max(|x_{min}|,|x_{max}|)}{127}</script><p>由于分子是取最大值，因此量化范围为对称范围；例如原本x∈[-0.8,1]，对称量化的实际范围仍为[-1,1]，<strong>会浪费一部分区间</strong></p>
+<h3 id="非对称量化"><a href="#非对称量化" class="headerlink" title="非对称量化"></a>非对称量化</h3><script type="math/tex; mode=display">
+q=\text{round}(\frac x s)+z</script><script type="math/tex; mode=display">
+s=\frac {x_{max}-x_{min}}{255}</script><script type="math/tex; mode=display">
+z=\text{round}(\frac{q_{min}-x_{min}}{s})</script><p>其中q_min通常就是0</p>
+<p>非对称量化可以更充分利用原本的数据区间，量化范围就等于数据本身的最小值到最大值</p>
+<h3 id="使用对象"><a href="#使用对象" class="headerlink" title="使用对象"></a>使用对象</h3><p>对于神经网络的权重，其本身分布就接近对称，因此可以直接使用简单的对称量化（当然具体要看情况）；而对于激活值，<strong>很多激活值本身大部分范围（或全部）都是≥0的，因此要使用非对称</strong></p>
+<h3 id="反量化"><a href="#反量化" class="headerlink" title="反量化"></a>反量化</h3><script type="math/tex; mode=display">
+x≈s(q-z)</script><h3 id="per-channel和per-tensor计算"><a href="#per-channel和per-tensor计算" class="headerlink" title="per channel和per tensor计算"></a>per channel和per tensor计算</h3><p>就是scale的计算范围是逐通道还是直接在整个张量上算，对于卷积权重，每个通道可能分布差异较大，优先per channel；对于激活值，则优先效率更高的per tensor</p>
+<h3 id="BN-folding"><a href="#BN-folding" class="headerlink" title="BN folding"></a>BN folding</h3><p>对于Batch norm，其通常是配合卷积一起出现的，由norm的公式，我们可以整理为：</p>
+<script type="math/tex; mode=display">
+y = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \cdot \gamma + \beta=ax_{convOut}+b</script><p>而卷积本身又是：</p>
+<script type="math/tex; mode=display">
+x_{convOut}=W *x+b_{conv}</script><p>那么BN本身其实就可以融合进卷积当中：</p>
+<script type="math/tex; mode=display">
+y=aW*x+(ab_{conv}+b)=W'*x+b'</script><h4 id="关于BN和其他norm的不同"><a href="#关于BN和其他norm的不同" class="headerlink" title="关于BN和其他norm的不同"></a>关于BN和其他norm的不同</h4><p>在默认情况下，BN在推理阶段使用的方差和均值均是在训练过程中计算的累计均值，<strong>是固定值</strong>，因此在推理阶段其本身就是一个线性变换；<strong><u>而其他的norm在推理过程中使用的均值方差由当前输入值计算而来，folding难度更高</u></strong></p>
+<h2 id="模型评估"><a href="#模型评估" class="headerlink" title="模型评估"></a>模型评估</h2><p>在量化之前，先评估模型每一层的参数量，计算量，明确我们的量化对象，对于参数量大，计算量大的模块是我们的主要量化目标</p>
+<h2 id="量化后端"><a href="#量化后端" class="headerlink" title="量化后端"></a>量化后端</h2><p>目前我的PC只有FBGEMM和ONEDNN</p>
+<h1 id="完全调用torch-API实现PTQ"><a href="#完全调用torch-API实现PTQ" class="headerlink" title="完全调用torch API实现PTQ"></a>完全调用torch API实现PTQ</h1><p>在该节中，我们使用torch 的FX Graph Mode相关api全自动实现resnet的量化</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># ====================== 核心流程 ======================</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">ptq_quantize</span>(<span class="params">model, calibration_data, backend=<span class="string">&quot;fbgemm&quot;</span></span>):</span><br><span class="line">    </span><br><span class="line">    <span class="comment">#PTQ 三步走: prepare_fx → calibrate → convert_fx。</span></span><br><span class="line">	</span><br><span class="line">    <span class="comment"># 取一个样本用于 FX trace</span></span><br><span class="line">    example_input = calibration_data[:<span class="number">1</span>]</span><br><span class="line">    model.<span class="built_in">eval</span>()</span><br><span class="line"></span><br><span class="line">    <span class="comment"># ---- Step 1: 插入 Observer (prepare_fx) ----</span></span><br><span class="line">    qconfig = get_default_qconfig(backend)</span><br><span class="line">    qconfig_mapping = QConfigMapping().set_global(qconfig)</span><br><span class="line"></span><br><span class="line">    prepared_model = prepare_fx(</span><br><span class="line">        model,</span><br><span class="line">        qconfig_mapping,</span><br><span class="line">        example_inputs=(example_input,),</span><br><span class="line">    )</span><br><span class="line"></span><br><span class="line">    <span class="comment"># ---- Step 2: 校准 ----</span></span><br><span class="line">    <span class="comment"># 用一批数据跑前向传播，Observer 在这过程中收集统计信息</span></span><br><span class="line">    <span class="comment"># 不需要标签，不需要很多数据，256~1024 个样本即可</span></span><br><span class="line">    prepared_model.<span class="built_in">eval</span>()</span><br><span class="line">    <span class="keyword">with</span> torch.no_grad():</span><br><span class="line">        <span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">0</span>, <span class="built_in">len</span>(calibration_data), <span class="number">32</span>):</span><br><span class="line">            batch = calibration_data[i:i + <span class="number">32</span>]</span><br><span class="line">            prepared_model(batch)</span><br><span class="line"></span><br><span class="line">            </span><br><span class="line">    <span class="comment"># ---- Step 3: 转换 ----</span></span><br><span class="line">    <span class="comment"># 根据 Observer 收集的统计信息计算 scale/zero_point</span></span><br><span class="line">    <span class="comment"># 将 FP32 权重量化为 INT8，插入 quantize/dequantize 节点</span></span><br><span class="line">    <span class="built_in">print</span>(<span class="string">&quot;[Step 3/3] 转换为 INT8 模型 (convert_fx)&quot;</span>)</span><br><span class="line">    quantized_model = convert_fx(prepared_model)</span><br><span class="line"></span><br><span class="line">    <span class="built_in">print</span>(<span class="string">&quot;完成!&quot;</span>)</span><br><span class="line">    <span class="keyword">return</span> quantized_model</span><br></pre></td></tr></table></figure>
+<h2 id="step-1"><a href="#step-1" class="headerlink" title="step 1"></a>step 1</h2><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">qconfig = get_default_qconfig(backend)</span><br><span class="line">qconfig_mapping = QConfigMapping().set_global(qconfig)</span><br></pre></td></tr></table></figure>
+<ul>
+<li>qconfig:根据指定的后端，获取一套默认的量化配置，规定量化的规则（<strong><u>INT8就在这里指定</u></strong>），例如权重、激活值怎么量化、使用什么observer等等</li>
+<li>qconfig_mapping：这个 QConfig 应该应用到模型中的哪些算子<strong>（确定量化位置）</strong>，set_global则是默认整个模型都用qconfig</li>
+</ul>
+<p>总结：<strong>QConfig：规定“怎么量化“；QConfigMapping：规定“哪些模块使用哪个 QConfig”</strong></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">prepared_model = prepare_fx(</span><br><span class="line">    model,</span><br><span class="line">    qconfig_mapping,</span><br><span class="line">    example_inputs=(example_input,),</span><br><span class="line">) <span class="comment">#插入Observer，进行BN folding</span></span><br></pre></td></tr></table></figure>
+<p>这一步可以理解为使用torch的fx工具观测模型的具体量化结构，也就是一种可分析、可修改的计算图（例如Conv → BN → ReLU这样的结构）</p>
+<p>在获得量化计算图、量化位置和样本输入（确认输入形状，随便输入一个随机值都可以）后，<strong>prepare_fx会在要做量化的位置插入Observer</strong>，Observer会在后续校准过程中统计min/max值用于量化计算</p>
+<p>另外，<strong>BN folding也会在这里自动进行</strong></p>
+<h3 id="自定义Q-config"><a href="#自定义Q-config" class="headerlink" title="自定义Q config"></a>自定义Q config</h3><p>我们之前使用的是<code>get_default_qconfig(backend)</code>，即默认量化配置，现在我们进行一个自定义配置：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> torch.ao.quantization <span class="keyword">import</span> QConfig</span><br><span class="line"><span class="keyword">from</span> torch.ao.quantization.observer <span class="keyword">import</span> (</span><br><span class="line">    MinMaxObserver,  <span class="comment">#常规tensor ob</span></span><br><span class="line">    PerChannelMinMaxObserver, <span class="comment">#逐通道ob</span></span><br><span class="line">    HistogramObserver,  <span class="comment">#  更强，会统计分布情况，将量化范围放在主要分布区间</span></span><br><span class="line">)</span><br><span class="line">defualt_config = get_default_qconfig(backend)</span><br><span class="line">My_Qconfig_1 = QConfig(</span><br><span class="line">    	activation=HistogramObserver.with_args(dtype=torch.qint8),</span><br><span class="line">    	weight=PerChannelMinMaxObserver.with_args(</span><br><span class="line">        	qscheme=torch.per_channel_symmetric, <span class="comment">#symmetric为对称量化</span></span><br><span class="line">        	dtype=torch.qint8,</span><br><span class="line">        	reduce_range=<span class="literal">False</span>,</span><br><span class="line">    	)</span><br><span class="line">)</span><br><span class="line">qconfig_mapping = (</span><br><span class="line">    QConfigMapping()</span><br><span class="line">    .set_global(defualt_config)	<span class="comment">#未说明则用默认config</span></span><br><span class="line">    .set_object_type(nn.Conv2d, My_Qconfig_1) <span class="comment">#卷积层用自定义</span></span><br><span class="line">    .set_object_type(nn.BatchNorm2d, <span class="literal">None</span>) <span class="comment">#None为不量化</span></span><br><span class="line">    .set_object_type(nn.LSTM, <span class="literal">None</span>)</span><br><span class="line">    .set_module_name(<span class="string">&quot;conv1&quot;</span>, <span class="literal">None</span>) <span class="comment">#也可以根据module的名字更具体的选择</span></span><br><span class="line">    <span class="comment">#.set_module_name_regex(&quot;layer1.*&quot;, My_Qconfig_1) #对某一层</span></span><br><span class="line">)</span><br><span class="line"></span><br><span class="line"><span class="string">&quot;&quot;&quot;</span></span><br><span class="line"><span class="string"></span></span><br><span class="line"><span class="string">prepared_model = prepare_fx(</span></span><br><span class="line"><span class="string">    model,</span></span><br><span class="line"><span class="string">    qconfig_mapping,</span></span><br><span class="line"><span class="string">    example_inputs=(example_input,),</span></span><br><span class="line"><span class="string">)</span></span><br><span class="line"><span class="string">.....</span></span><br><span class="line"><span class="string"></span></span><br><span class="line"><span class="string">&quot;&quot;&quot;</span></span><br><span class="line"></span><br></pre></td></tr></table></figure>
+<h2 id="step-2-calibration"><a href="#step-2-calibration" class="headerlink" title="step 2  calibration"></a>step 2  calibration</h2><p>后续要操作的模型都是prepared_model，这时需要一批能代表整个数据集的数据，来校准量化范围。这一步比较简单</p>
+<h2 id="step-3"><a href="#step-3" class="headerlink" title="step 3"></a>step 3</h2><p>已插入的Observer会自动保存统计值，<code>convert_fx</code>会自动根据这些值将模型转换为量化模型</p>
+<h2 id="总结一下"><a href="#总结一下" class="headerlink" title="总结一下"></a>总结一下</h2><p>这里的量化步骤大概就是：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">制定量化规则（这里是直接用的默认方案）-&gt; 插入 Observer -&gt; calibration校准  -&gt;执行量化</span><br></pre></td></tr></table></figure>
+<h2 id="DCCRN中的-BN-folding难题"><a href="#DCCRN中的-BN-folding难题" class="headerlink" title="DCCRN中的 BN folding难题"></a>DCCRN中的 BN folding难题</h2><p>在DCCRN中，complex conv大概流程是：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">real2real = self.real_conv(real,)</span><br><span class="line">imag2imag = self.imag_conv(imag,)</span><br><span class="line"></span><br><span class="line">real2imag = self.imag_conv(real)</span><br><span class="line">imag2real = self.real_conv(imag)</span><br><span class="line"></span><br><span class="line">real = real2real - imag2imag</span><br><span class="line">imag = real2imag + imag2real</span><br><span class="line">out = torch.cat([real, imag], self.complex_axis)</span><br></pre></td></tr></table></figure>
+<p>也就是说，对于一个卷积层，例如real_conv，其中每一个卷积核W，都同时作用于2个输入，并且这2个输出最后也分别到了不同的通道channel（r2r进入了real，i2r进入了imag，real和imag是cat关系），因此最后这2个输入在BN中也对应了2套参数，也就是说，对于有C个卷积核的conv，对应了2C个scale，而对于BN folding：</p>
+<script type="math/tex; mode=display">
+y=aW*x+(ab_{conv}+b)=W'*x+b'</script><p><strong><u>一个W’只能融合一个a</u></strong></p>
+<p>也就是说，我们这里根本没办法直接融合！<strong><u>想融合的话，我们就必须再添加一倍的新conv，这个新conv仅在推理中使用，加载训练好的参数，W分开融合，但这样卷积的权重存储就会直接翻倍，这与我们量化的初衷相矛盾</u></strong></p>
+<p>因此这里的最佳思路就是不进行BN fold，那BN是否需要INT8量化呢？</p>
+<p><strong><u>对于不同的算子（Conv，linear..)，量化后端有不同的INT8 kernel，可以理解为专门为这个算子设计的“量化快速通道”，</u></strong>而folding过后，就可以直接使用conv 算子（因为BN参数融合进W了），这也是现在的常见推理后端倾向于的做法；而如果不folding，有些后端可能没有针对BN做专门的INT8 kernel优化，导致性能受阻；因此，</p>
+<p><strong>如果不folding，BN还是保持fp32比较好</strong></p>
+<h1 id="在以上基础上进行QAT"><a href="#在以上基础上进行QAT" class="headerlink" title="在以上基础上进行QAT"></a>在以上基础上进行QAT</h1><p>PTQ是对训练好的模型直接量化，因此如果任务比较复杂时，在量化-反量化的过程中，就会产生较大的精度损失，也就是量化误差；因此，为了解决”模型从没见过量化误差”这个问题，<strong><u>QAT提出在训练的过程中就让模型看到量化误差，从而进行学习</u></strong></p>
+<p>可以从以下公式简单理解：</p>
+<script type="math/tex; mode=display">
+\hat W=Dequant(Quant(W))</script><p><strong><u>在训练过程中权重仍按照FP32维护，但其在forward的过程中，就已经引入了量化带来的误差</u></strong></p>
+<p>QAT代码体现就是PTQ的流程加入到训练中：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br></pre></td><td class="code"><pre><span class="line">My_Qconfig_1 = QConfig(</span><br><span class="line">    	activation=HistogramObserver.with_args(dtype=torch.qint8),</span><br><span class="line">    	weight=PerChannelMinMaxObserver.with_args(</span><br><span class="line">        	qscheme=torch.per_channel_symmetric, <span class="comment">#symmetric为对称量化</span></span><br><span class="line">        	dtype=torch.qint8,</span><br><span class="line">        	reduce_range=<span class="literal">False</span>,</span><br><span class="line">    	)</span><br><span class="line">)</span><br><span class="line">qconfig_mapping = (</span><br><span class="line">    QConfigMapping()</span><br><span class="line">    .set_global(My_Qconfig_1)</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">qat_model = prepare_qat_fx( <span class="comment">#QAT有专门的API接口</span></span><br><span class="line">    model,</span><br><span class="line">    qconfig_mapping,</span><br><span class="line">    example_inputs=(example_input,)</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">optimizer = torch.optim.Adam(</span><br><span class="line">    qat_model.parameters(), <span class="comment">#使用fake q 的模型参数</span></span><br><span class="line">    lr=<span class="number">1e-4</span></span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">qat_model.train()</span><br><span class="line"><span class="keyword">for</span> x, target <span class="keyword">in</span> train_loader:</span><br><span class="line">    optimizer.zero_grad()</span><br><span class="line">    output = qat_model(x)</span><br><span class="line">    loss = criterion(output, target)</span><br><span class="line">    loss.backward()</span><br><span class="line">    optimizer.step()</span><br><span class="line"></span><br><span class="line">qat_model.<span class="built_in">eval</span>()</span><br><span class="line">quantized_model = convert_fx(qat_model)<span class="comment">#训练完成后转换为真正的量化模型</span></span><br></pre></td></tr></table></figure>
+<p>在QAT过程中，observer会在每个batch中都不断积累更新，配合fake quant</p>
+<h1 id="用torch-的FX-Graph-Mode实现DCCRN的PTQ"><a href="#用torch-的FX-Graph-Mode实现DCCRN的PTQ" class="headerlink" title="用torch 的FX Graph Mode实现DCCRN的PTQ"></a>用torch 的FX Graph Mode实现DCCRN的PTQ</h1><p>要想直接调用API实现DCCRN量化有几个问题（除了上面讲到的BN folding）</p>
+<ul>
+<li><strong>FBGEMM 对 ConvTranspose 不支持使用pre-channel 进行量化</strong></li>
+<li><strong>DCCRN本身的complexConv是自封装的，FX本身无法直接识别</strong></li>
+<li><strong><u>复数LSTM对于FX来说无法直接跟踪（即使只量化Conv，FX也会跟踪完整的模型结构）</u></strong></li>
+</ul>
+<p>对于第一个问题，我们只需要将encoder和decoder的qconfig分开配置即可：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line">encoder_qconfig = get_default_qconfig(backend)</span><br><span class="line"></span><br><span class="line"><span class="comment"># Decoder qconfig: ConvTranspose2d 只支持 per-tensor 权重</span></span><br><span class="line">decoder_qconfig = QConfig(</span><br><span class="line">    activation=MinMaxObserver.with_args(</span><br><span class="line">        dtype=torch.quint8,</span><br><span class="line">        qscheme=torch.per_tensor_affine,</span><br><span class="line">        reduce_range=<span class="literal">False</span>,</span><br><span class="line">    ),</span><br><span class="line">    weight=MinMaxObserver.with_args(</span><br><span class="line">        dtype=torch.qint8,</span><br><span class="line">        qscheme=torch.per_tensor_symmetric,</span><br><span class="line">    ),</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
+<p>对于第二个问题，我们刚刚提到可以直接通过module的名字来寻找量化位置，因此我们可以：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br></pre></td><td class="code"><pre><span class="line">encoder_names = []</span><br><span class="line">decoder_names = []</span><br><span class="line"></span><br><span class="line"><span class="comment">#torch的name_modules()命名规范： </span></span><br><span class="line"><span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="built_in">len</span>(model.encoder)):		</span><br><span class="line">    encoder_names.append(<span class="string">f&quot;encoder.<span class="subst">&#123;i&#125;</span>.0.real_conv&quot;</span>)</span><br><span class="line">    encoder_names.append(<span class="string">f&quot;encoder.<span class="subst">&#123;i&#125;</span>.0.imag_conv&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="built_in">len</span>(model.decoder)):</span><br><span class="line">    decoder_names.append(<span class="string">f&quot;decoder.<span class="subst">&#123;i&#125;</span>.0.real_conv&quot;</span>)</span><br><span class="line">    decoder_names.append(<span class="string">f&quot;decoder.<span class="subst">&#123;i&#125;</span>.0.imag_conv&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment">#全局默认不量化</span></span><br><span class="line">qconfig_mapping = QConfigMapping().set_global(<span class="literal">None</span>)</span><br><span class="line"><span class="comment">#逐层映射</span></span><br><span class="line"><span class="keyword">for</span> name <span class="keyword">in</span> encoder_names:</span><br><span class="line">    qconfig_mapping.set_module_name(name, encoder_qconfig)</span><br><span class="line"><span class="keyword">for</span> name <span class="keyword">in</span> decoder_names:</span><br><span class="line">    qconfig_mapping.set_module_name(name, decoder_qconfig)</span><br><span class="line">    </span><br><span class="line"></span><br><span class="line">prepared_model = prepare_fx(</span><br><span class="line">    model,</span><br><span class="line">    qconfig_mapping,</span><br><span class="line">    example_inputs=(example_input,),</span><br><span class="line">)</span><br><span class="line"><span class="comment">#校准。。。</span></span><br><span class="line"><span class="comment">#转化</span></span><br><span class="line">quantized_model = convert_fx(prepared_model)</span><br></pre></td></tr></table></figure>
+<p>后续再进行校准和量化即可</p>
+<p>但纯调用<code>prepare_fx，convert_fx</code>在模型结构比较复杂时实在是很难使用，因此下一节，我们直接在模型内部进行更精细的量化</p>
+
+      
+    </div>
+
+    
+    
+    
+      <footer class="post-footer">
+        <div class="post-eof"></div>
+      </footer>
+  </article>
+  
+  
+  
+
+      
+  
+  
+  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
     <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/07/10/beamform-network/">
 
     <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
@@ -421,196 +571,6 @@
   
   
 
-      
-  
-  
-  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
-    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/06/25/%E8%AE%BA%E6%96%87%E7%B2%BE%E8%AF%BB/">
-
-    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
-      <meta itemprop="image" content="/images/zoe.gif">
-      <meta itemprop="name" content="dhk">
-      <meta itemprop="description" content="记录一些学习日常">
-    </span>
-
-    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
-      <meta itemprop="name" content="小董的BLOG">
-    </span>
-      <header class="post-header">
-        <h2 class="post-title" itemprop="name headline">
-          
-            <a href="/2026/06/25/%E8%AE%BA%E6%96%87%E7%B2%BE%E8%AF%BB/" class="post-title-link" itemprop="url">语音增强经典模型论文精读与实现</a>
-        </h2>
-
-        <div class="post-meta">
-		  
-		  
-            <span class="post-meta-item">
-              <span class="post-meta-item-icon">
-                <i class="far fa-calendar"></i>
-              </span>
-              <span class="post-meta-item-text">发表于</span>
-
-              <time title="创建时间：2026-06-25 09:37:53" itemprop="dateCreated datePublished" datetime="2026-06-25T09:37:53+08:00">2026-06-25</time>
-            </span>
-              <span class="post-meta-item">
-                <span class="post-meta-item-icon">
-                  <i class="far fa-calendar-check"></i>
-                </span>
-                <span class="post-meta-item-text">更新于</span>
-                <time title="修改时间：2026-07-17 16:58:12" itemprop="dateModified" datetime="2026-07-17T16:58:12+08:00">2026-07-17</time>
-              </span>
-
-          
-
-        </div>
-      </header>
-
-    
-    
-    
-    <div class="post-body" itemprop="articleBody">
-
-      
-          <h1 id="FullSubNet"><a href="#FullSubNet" class="headerlink" title="FullSubNet"></a>FullSubNet</h1><p>核心思路：将一个<strong>纯全频带模型</strong>和一个<strong>纯子频带模型</strong>依次连接起来，并利用实际的联合训练将这两种模型的优点结合起来。</p>
-<ul>
-<li>全频带模型：输入全频带 带噪语音频谱，输出全频带 预测纯净语音 的模型。全频带模型可以捕获全局上下文谱和长距离交叉频带依赖，但<strong>缺乏信号平稳性建模和关注局部谱模式的能力</strong></li>
-<li>子频带模型：模型的输入由一个频率和多个上下文频率组成。输出是对应频率的纯净语音。所有频率都是独立处理。由于噪声较于语音更加平稳，因此其可以通过对局部频带的平稳性建模区分噪声和语音；<strong>但对于信噪比极低的子带，效果不佳，因为其无法利用全频带信息。</strong></li>
-</ul>
-<p>通俗理解，子频带模型负责学习不同频段输入的分布，以<strong>得到不同频段的增强规则</strong>；全频带模型则负责学习<strong>全频带上频率的分布情况</strong>，以补充子频带模型没有利用全频带信息的缺陷</p>
-<h2 id="输入"><a href="#输入" class="headerlink" title="输入"></a>输入</h2><p>首先需要强调一点，在FullSubNet中，<strong><u>两个模型的建模方向均为时间轴（核心！！！）</u></strong>，也就是输出序列的长度为T</p>
-<ul>
-<li>全频带模型：输入直接是带噪语音的stft频谱</li>
-<li>子频带模型：全频带输出的格式为（B，1，F，T），原始FullSubNet会先将其reshape为（BxF，1，1，T），第一个1代表通道数，在此处没有意义；第二个1代表<strong>选择的当前频段</strong>，即全频带输出会将每个频段分离，<strong>每个频段信号都视作单个样本</strong>；此外，FullSubNet还会从原始带噪语音中选择相同频段和周围频段（（BxF，1，N，T），N为全频带当前样本频段的上下N个相邻频段），最后与全频带输出进行拼接，也就是子频带模型的输入为（BxF，1，1+N，T）</li>
-</ul>
-<h2 id="模型结构"><a href="#模型结构" class="headerlink" title="模型结构"></a>模型结构</h2><img src="/images/loading.png" data-original="/2026/06/25/%E8%AE%BA%E6%96%87%E7%B2%BE%E8%AF%BB/model.png" class title="FullSubNet"> 
-<p>全频带模型和子频带模型的结构完全一致，但由于子频带模型样本更小，因此其LSTM中<strong>隐藏层也相对小了一点</strong>；同时，由于子带模型输出的就是当前T时刻，对应频段的mask，因此也<strong>没有布置激活函数</strong></p>
-<p>原文使用的归一化是直接对每个样本的<strong>所有维度求均值</strong>再除以该均值</p>
-<h2 id="训练目标"><a href="#训练目标" class="headerlink" title="训练目标"></a>训练目标</h2><p>模型的输出，也就是子频带模型输出为（B，F，2，T），分别代表实部虚部的mask，这样就可以同时修正幅度和相位：</p>
-<script type="math/tex; mode=display">
-\hat M(t,f)=\hat M_r(t,f)+j\hat M_i(t,f)</script><p>而对于带噪语音，其可以表示为：</p>
-<script type="math/tex; mode=display">
-Y=S+N → S=MY</script><p>因此理想mask可以表示为：</p>
-<script type="math/tex; mode=display">
-M(t,f)= \frac {S}{Y}</script><p>然后直接拟合mask即可</p>
-<h2 id="总结"><a href="#总结" class="headerlink" title="总结"></a>总结</h2><p>其实FullSubNet的核心就是在全频带模型后接了一个子频带模型，该子频带模型用共享的参数处理所有的子频带特征，其他就没啥了</p>
-<h1 id="DCCRN"><a href="#DCCRN" class="headerlink" title="DCCRN"></a>DCCRN</h1><h2 id="CRN"><a href="#CRN" class="headerlink" title="CRN"></a>CRN</h2><p>在介绍DCCRN前，我们需要先知道它的核心框架，CRN：Convolutional Recurrent Network</p>
-<p>在语音领域，CRN同时结合了CNN局部能力强、RNN能学习长程依赖的优点，提出了一个经典的Encoder-Decoder结构：</p>
-<img src="/images/loading.png" data-original="/2026/06/25/%E8%AE%BA%E6%96%87%E7%B2%BE%E8%AF%BB/crn.png" class title="This is an image"> 
-<h3 id="Encoder"><a href="#Encoder" class="headerlink" title="Encoder"></a>Encoder</h3><p>由若干层Conv2D和BN、ELU组成</p>
-<p>每层Conv2D的参数通常为：<code>kernel=(5/3,2),stride=(2,1)</code>对应输入形状（B，C，F，T），即Encoder会通过卷积<strong><u>逐步降采样频率信息</u></strong>，而时间长度则保持不变（但时间轴上也会做卷积）</p>
-<p>对于离线增强任务，使用普通卷积，而对于在线增强推理任务，<strong>由于未来信息不可知，因此会使用掩码卷积（causal conv）</strong>，由于卷积核是有宽度的，因此其原理会比Transformer中的causal mask使用的三角矩阵更复杂一丢丢：</p>
-<p>假设现在数据为<code>x0 x1 x2</code>，卷积核大小为3，步长为1</p>
-<p>那对x0的传统卷积窗口则为：<code>pad x0 x1</code>，即pad默认在两边</p>
-<p>而在实时场景中t0时刻我们只有x0，没有x1，因此我们的causal conv的窗口即为：<code>pad pad x0</code>即全部在左边pad</p>
-<p>再举个例子就是，我们如果对x2进行causal conv，窗口即为<code>x0 x1 x2</code>，在数值上等同于对x1进行普通conv，但是<strong>他们代表的意义是不同的（对应的时间步不同）</strong></p>
-<p>源码中的实现如下：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">forward</span>(<span class="params">self,inputs</span>):</span><br><span class="line">    <span class="keyword">if</span> self.padding[<span class="number">1</span>] != <span class="number">0</span> <span class="keyword">and</span> self.causal:</span><br><span class="line">        inputs = F.pad(inputs,[self.kernel_size-<span class="number">1</span>, <span class="number">0</span>,<span class="number">0</span>,<span class="number">0</span>]) </span><br></pre></td></tr></table></figure>
-<p>这里顺便说一下F.pad的用法，对于第二个参数，也就是这里的<code>[self.kernel_size-1, 0,0,0]</code>，其代表的是：</p>
-<p>在<strong>最后一维</strong>的左边添加self.kernel_size-1个pad，右边不添加pad，在倒数第二维左右都不添加pad。最重要的就是其顺序是从最后一维开始指定，该参数最小为2维，最多不设上限，也就是这里也可以就是[self.kernel_size-1, 0]</p>
-<h3 id="LSTM"><a href="#LSTM" class="headerlink" title="LSTM"></a>LSTM</h3><p>Encoder最终会输出（B，C’，F‘，T），CRN中将其reshape为（B，T，C‘ x F’）作为输入</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># [2, 256, 4, 200] = [2, 1024, 200] =&gt; [2, 200, 1024]</span></span><br><span class="line">lstm_in = e_5.reshape(batch_size, n_channels * n_f_bins, n_frame_size).permute(<span class="number">0</span>, <span class="number">2</span>, <span class="number">1</span>)</span><br><span class="line">lstm_out, _ = self.lstm_layer(lstm_in)  <span class="comment"># [2, 200, 1024]</span></span><br><span class="line">lstm_out = lstm_out.permute(<span class="number">0</span>, <span class="number">2</span>, <span class="number">1</span>).reshape(batch_size, n_channels, n_f_bins, n_frame_size)  <span class="comment"># [2, 256, 4, 200]</span></span><br></pre></td></tr></table></figure>
-<h3 id="Decoder"><a href="#Decoder" class="headerlink" title="Decoder"></a>Decoder</h3><p>Decoder使用ConvTranspose2d将LSTM输出还原为原始输入形状，对于反卷积，其原理就是插零+普通卷积进行上采样。为了防止上采样丢失高频细节，Decoder与Encoder之间还存在对应的skip connection以<strong>保留高频细节：</strong></p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">d_1 = self.tran_conv_block_1(torch.cat((lstm_out, e_5), <span class="number">1</span>))</span><br><span class="line">d_2 = self.tran_conv_block_2(torch.cat((d_1, e_4), <span class="number">1</span>))</span><br><span class="line">d_3 = self.tran_conv_block_3(torch.cat((d_2, e_3), <span class="number">1</span>))</span><br><span class="line">d_4 = self.tran_conv_block_4(torch.cat((d_3, e_2), <span class="number">1</span>))</span><br><span class="line">d_5 = self.tran_conv_block_5(torch.cat((d_4, e_1), <span class="number">1</span>))</span><br></pre></td></tr></table></figure>
-<p>最终，Decoder输出<strong><u>增强的Mask</u></strong></p>
-<p><em>CRN和DCCRN都是参考的U-Net的skip connection结构，<strong><u>即使用cat</u></strong>，而不是ResNet系的叠加，这样可以更好保留encoder和decoder各自的特征，但计算消耗会变大</em></p>
-<h2 id="CRN以及传统AE任务的缺陷"><a href="#CRN以及传统AE任务的缺陷" class="headerlink" title="CRN以及传统AE任务的缺陷"></a>CRN以及传统AE任务的缺陷</h2><p>CRN预测的仅为幅值谱，在最终增强中使用的是noisy的相位，在低信噪比下性能有限。而对于预测复数谱的模型来说，输出的实部和虚部仅仅是输出的两个channel，<strong><u>模型并没有被显式告知这两个channel满足复数乘法规律</u></strong>，并且这些模型内部计算也全部都是实数表示，也就是说仅仅通过拟合来使模型最终输出倾向于一个实部值一个虚部值，并没有还原复数本身的结构</p>
-<h3 id="Complex-Conv"><a href="#Complex-Conv" class="headerlink" title="Complex Conv"></a>Complex Conv</h3><p>因此，DCCRN直接提出了一个<strong><u>可以直接接收复数输入的卷积模块</u></strong>：</p>
-<p>对于输入：</p>
-<script type="math/tex; mode=display">
-X_r+jX_i</script><p>卷积核对应的也为：</p>
-<script type="math/tex; mode=display">
-W_r+jW_i</script><p><strong>按照复数乘法规律</strong>，则卷积输出为：<strong><u>（DCCRN核心公式）</u></strong></p>
-<script type="math/tex; mode=display">
-Y_r=W_r∗X_r−W_i∗X_i</script><script type="math/tex; mode=display">
-Y_i=W_r∗X_i+W_i∗X_r</script><p>也就是说，一层Complex Conv就进行了4次卷积，更符合STFT的物理意义</p>
-<p>其具体代码就是将Wr和Wi分别定义为两个卷积层：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">if</span> self.complex_axis == <span class="number">0</span>:<span class="comment">#已将实部虚部cat在同一维</span></span><br><span class="line">    real = self.real_conv(inputs)</span><br><span class="line">    imag = self.imag_conv(inputs)</span><br><span class="line">    real2real,imag2real = torch.chunk(real,<span class="number">2</span>, self.complex_axis)</span><br><span class="line">    real2imag,imag2imag = torch.chunk(imag,<span class="number">2</span>, self.complex_axis)</span><br><span class="line">    </span><br><span class="line"><span class="keyword">else</span>:</span><br><span class="line">    <span class="keyword">if</span> <span class="built_in">isinstance</span>(inputs, torch.Tensor):</span><br><span class="line">        real,imag = torch.chunk(inputs, <span class="number">2</span>, self.complex_axis)</span><br><span class="line"></span><br><span class="line">    real2real = self.real_conv(real,)</span><br><span class="line">    imag2imag = self.imag_conv(imag,)</span><br><span class="line"></span><br><span class="line">    real2imag = self.imag_conv(real)</span><br><span class="line">    imag2real = self.real_conv(imag)</span><br><span class="line"></span><br><span class="line">real = real2real - imag2imag</span><br><span class="line">imag = real2imag + imag2real</span><br><span class="line">out = torch.cat([real, imag], self.complex_axis)</span><br></pre></td></tr></table></figure>
-<p>对应的，Batchnorm也加入了协方差来使复数整体归一化，激活函数也改为了复数输入形式</p>
-<h3 id="complex-LSTM"><a href="#complex-LSTM" class="headerlink" title="complex LSTM"></a>complex LSTM</h3><p>格式与complex conv基本一致，也是将两层LSTM结构化复数格式，不再赘述</p>
-<h3 id="输出"><a href="#输出" class="headerlink" title="输出"></a>输出</h3><p>DCCRN最终输出的是CRM（复数比例mask），即：</p>
-<script type="math/tex; mode=display">
-(\hat S_r+ j\hat S_i)=(M_r+jM_i)(Y_r+jY_i)</script><p>损失函数为复数谱的MSE和SI-SNR</p>
-<h2 id="LibriSpeech实战"><a href="#LibriSpeech实战" class="headerlink" title="LibriSpeech实战"></a>LibriSpeech实战</h2><h3 id="模型参数配置"><a href="#模型参数配置" class="headerlink" title="模型参数配置"></a>模型参数配置</h3><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 创建模型 (默认配置)</span></span><br><span class="line">model = DCCRN(</span><br><span class="line">  rnn_layers=<span class="number">2</span>,        <span class="comment"># LSTM 层数</span></span><br><span class="line">  rnn_units=<span class="number">128</span>,       <span class="comment"># LSTM 隐藏单元数</span></span><br><span class="line">  win_len=<span class="number">400</span>,         <span class="comment"># STFT 窗长，16K对应25ms</span></span><br><span class="line">  win_inc=<span class="number">100</span>,         <span class="comment"># STFT 帧移</span></span><br><span class="line">  fft_len=<span class="number">512</span>,         <span class="comment"># FFT 点数</span></span><br><span class="line">  win_type=<span class="string">&#x27;hann&#x27;</span>,     <span class="comment"># 窗函数类型</span></span><br><span class="line">  masking_mode=<span class="string">&#x27;E&#x27;</span>,    <span class="comment"># 掩蔽模式: &#x27;E&#x27;, &#x27;C&#x27;, &#x27;R&#x27;</span></span><br><span class="line">  use_clstm=<span class="literal">False</span>,     <span class="comment"># 是否使用复数LSTM</span></span><br><span class="line">  use_cbn=<span class="literal">False</span>,       <span class="comment"># 是否使用复数BatchNorm</span></span><br><span class="line">  kernel_size=<span class="number">5</span>,       <span class="comment"># 卷积核大小</span></span><br><span class="line">  kernel_num=[<span class="number">16</span>,<span class="number">32</span>,<span class="number">64</span>,<span class="number">128</span>,<span class="number">256</span>,<span class="number">256</span>]  <span class="comment"># 各层通道数</span></span><br><span class="line">)</span><br></pre></td></tr></table></figure>
-<p>对于masking_mode，对应网络最终输出的mask格式：</p>
-<ul>
-<li>E：估计幅度掩蔽 + 相位修正 (tanh 限制幅度)</li>
-<li>C：复数乘法掩蔽 (直接估计复数 mask)  </li>
-<li>R： 实数掩蔽 (实部和虚部分别乘 mask)   </li>
-</ul>
-<p>use_clstm和use_cbn则是选择是否要在LSTM和BN中也使用复数计算模型，当使用复数LSTM时，官方代码的卷积核对应也增大为了<code>kernel_num=[32, 64, 128, 256, 256, 256]</code></p>
-<p>在论文中，如下参数是性能最好的配置：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line">model = DCCRN(</span><br><span class="line">    rnn_layers=<span class="number">2</span>,</span><br><span class="line">    rnn_units=<span class="number">128</span>,</span><br><span class="line">    win_len=<span class="number">400</span>,</span><br><span class="line">    win_inc=<span class="number">100</span>,</span><br><span class="line">    fft_len=<span class="number">512</span>,</span><br><span class="line">    win_type=<span class="string">&#x27;hann&#x27;</span>,</span><br><span class="line">    masking_mode=<span class="string">&#x27;E&#x27;</span>,</span><br><span class="line">    use_clstm=<span class="literal">True</span>,</span><br><span class="line">    use_cbn=<span class="literal">True</span>,</span><br><span class="line">    kernel_size=<span class="number">5</span>,</span><br><span class="line">    kernel_num=[<span class="number">32</span>, <span class="number">64</span>, <span class="number">128</span>, <span class="number">256</span>, <span class="number">256</span>, <span class="number">256</span>],</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
-<p>前向传播</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">forward</span>(<span class="params">self, inputs, lens=<span class="literal">None</span></span>):</span><br><span class="line">    specs = self.stft(inputs)</span><br><span class="line">    real = specs[:,:self.fft_len//<span class="number">2</span>+<span class="number">1</span>]</span><br><span class="line">    imag = specs[:,self.fft_len//<span class="number">2</span>+<span class="number">1</span>:]</span><br><span class="line">    spec_mags = torch.sqrt(real**<span class="number">2</span>+imag**<span class="number">2</span>+<span class="number">1e-8</span>)</span><br><span class="line">    spec_mags = spec_mags</span><br><span class="line">    spec_phase = torch.atan2(imag, real)</span><br><span class="line">    spec_phase = spec_phase</span><br><span class="line">    cspecs = torch.stack([real,imag],<span class="number">1</span>)</span><br><span class="line">    cspecs = cspecs[:,:,<span class="number">1</span>:]</span><br><span class="line">    <span class="string">&#x27;&#x27;&#x27;</span></span><br><span class="line"><span class="string">    means = torch.mean(cspecs, [1,2,3], keepdim=True)</span></span><br><span class="line"><span class="string">    std = torch.std(cspecs, [1,2,3], keepdim=True )</span></span><br><span class="line"><span class="string">    normed_cspecs = (cspecs-means)/(std+1e-8)</span></span><br><span class="line"><span class="string">    out = normed_cspecs</span></span><br><span class="line"><span class="string">    &#x27;&#x27;&#x27;</span> </span><br><span class="line"></span><br><span class="line">    out = cspecs</span><br><span class="line">    encoder_out = []</span><br><span class="line">    </span><br><span class="line">    <span class="keyword">for</span> idx, layer <span class="keyword">in</span> <span class="built_in">enumerate</span>(self.encoder):</span><br><span class="line">        out = layer(out)</span><br><span class="line">    <span class="comment">#    print(&#x27;encoder&#x27;, out.size())</span></span><br><span class="line">        encoder_out.append(out)</span><br><span class="line">    </span><br><span class="line">    batch_size, channels, dims, lengths = out.size()</span><br><span class="line">    out = out.permute(<span class="number">3</span>, <span class="number">0</span>, <span class="number">1</span>, <span class="number">2</span>)</span><br><span class="line">    <span class="keyword">if</span> self.use_clstm:</span><br><span class="line">        r_rnn_in = out[:,:,:channels//<span class="number">2</span>]</span><br><span class="line">        i_rnn_in = out[:,:,channels//<span class="number">2</span>:]</span><br><span class="line">        r_rnn_in = torch.reshape(r_rnn_in, [lengths, batch_size, channels//<span class="number">2</span>*dims])</span><br><span class="line">        i_rnn_in = torch.reshape(i_rnn_in, [lengths, batch_size, channels//<span class="number">2</span>*dims])</span><br><span class="line">    </span><br><span class="line">        r_rnn_in, i_rnn_in = self.enhance([r_rnn_in, i_rnn_in])</span><br><span class="line"></span><br><span class="line">        r_rnn_in = torch.reshape(r_rnn_in, [lengths, batch_size, channels//<span class="number">2</span>, dims])</span><br><span class="line">        i_rnn_in = torch.reshape(i_rnn_in, [lengths, batch_size, channels//<span class="number">2</span>, dims]) </span><br><span class="line">        out = torch.cat([r_rnn_in, i_rnn_in],<span class="number">2</span>)</span><br><span class="line">    </span><br><span class="line">    <span class="keyword">else</span>:</span><br><span class="line">        <span class="comment"># to [L, B, C, D]</span></span><br><span class="line">        out = torch.reshape(out, [lengths, batch_size, channels*dims])</span><br><span class="line">        out, _ = self.enhance(out)</span><br><span class="line">        out = self.tranform(out)</span><br><span class="line">        out = torch.reshape(out, [lengths, batch_size, channels, dims])</span><br><span class="line">   </span><br><span class="line">    out = out.permute(<span class="number">1</span>, <span class="number">2</span>, <span class="number">3</span>, <span class="number">0</span>)</span><br><span class="line">    </span><br><span class="line">    <span class="keyword">for</span> idx <span class="keyword">in</span> <span class="built_in">range</span>(<span class="built_in">len</span>(self.decoder)):</span><br><span class="line">        out = complex_cat([out,encoder_out[-<span class="number">1</span> - idx]],<span class="number">1</span>)</span><br><span class="line">        out = self.decoder[idx](out)</span><br><span class="line">        out = out[...,<span class="number">1</span>:]</span><br><span class="line">    <span class="comment">#    print(&#x27;decoder&#x27;, out.size())</span></span><br><span class="line">    mask_real = out[:,<span class="number">0</span>]</span><br><span class="line">    mask_imag = out[:,<span class="number">1</span>] </span><br><span class="line">    mask_real = F.pad(mask_real, [<span class="number">0</span>,<span class="number">0</span>,<span class="number">1</span>,<span class="number">0</span>])</span><br><span class="line">    mask_imag = F.pad(mask_imag, [<span class="number">0</span>,<span class="number">0</span>,<span class="number">1</span>,<span class="number">0</span>])</span><br><span class="line">    </span><br><span class="line">    <span class="keyword">if</span> self.masking_mode == <span class="string">&#x27;E&#x27;</span> :</span><br><span class="line">        mask_mags = (mask_real**<span class="number">2</span>+mask_imag**<span class="number">2</span>)**<span class="number">0.5</span></span><br><span class="line">        real_phase = mask_real/(mask_mags+<span class="number">1e-8</span>)</span><br><span class="line">        imag_phase = mask_imag/(mask_mags+<span class="number">1e-8</span>)</span><br><span class="line">        mask_phase = torch.atan2(</span><br><span class="line">                        imag_phase,</span><br><span class="line">                        real_phase</span><br><span class="line">                    ) </span><br><span class="line"></span><br><span class="line">        <span class="comment">#mask_mags = torch.clamp_(mask_mags,0,100) </span></span><br><span class="line">        mask_mags = torch.tanh(mask_mags)</span><br><span class="line">        est_mags = mask_mags*spec_mags </span><br><span class="line">        est_phase = spec_phase + mask_phase</span><br><span class="line">        real = est_mags*torch.cos(est_phase)</span><br><span class="line">        imag = est_mags*torch.sin(est_phase) </span><br><span class="line">    <span class="keyword">elif</span> self.masking_mode == <span class="string">&#x27;C&#x27;</span>:</span><br><span class="line">        real,imag = real*mask_real-imag*mask_imag, real*mask_imag+imag*mask_real</span><br><span class="line">    <span class="keyword">elif</span> self.masking_mode == <span class="string">&#x27;R&#x27;</span>:</span><br><span class="line">        real, imag = real*mask_real, imag*mask_imag </span><br><span class="line">    </span><br><span class="line">    out_spec = torch.cat([real, imag], <span class="number">1</span>) </span><br><span class="line">    out_wav = self.istft(out_spec)</span><br><span class="line">     </span><br><span class="line">    out_wav = torch.squeeze(out_wav, <span class="number">1</span>)</span><br><span class="line">    <span class="comment">#out_wav = torch.tanh(out_wav)</span></span><br><span class="line">    out_wav = torch.clamp_(out_wav,-<span class="number">1</span>,<span class="number">1</span>)</span><br><span class="line">    <span class="keyword">return</span> out_spec,  out_wav</span><br></pre></td></tr></table></figure>
-<h3 id="ConvSTFT"><a href="#ConvSTFT" class="headerlink" title="ConvSTFT"></a>ConvSTFT</h3><p>在DCCRN中，由于2020年torch还没有推出支持自动求导的STFT，因此其使用Conv1d函数来实现了一个可微的STFT，需要注意的是，此处使用Conv1d正常来说仅是为了实现STFT，因此其权重是固定为傅里叶基的</p>
-<p>由代码可得知，模型的输入直接就是（b，采样点），因此直接输入音频即可</p>
-<p>另外还有一点要说明一下，在语音领域一个常用的STFT配置是：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">fs=<span class="number">16000</span></span><br><span class="line">win_length=<span class="number">400</span></span><br><span class="line">hop=<span class="number">100</span></span><br><span class="line">n_fft=<span class="number">512</span></span><br></pre></td></tr></table></figure>
-<p>此处窗长小于了傅里叶变换次数，但对于离散傅里叶变换（可见<a href="https://dhkkkkkk.github.io/2025/10/17/math-base/">信号处理基础算法 | 小董的BLOG</a>），我们要求时间采样点（也就是STFT的窗长）要等于傅里叶变换次数，在几乎所有库函数中，<strong>会自动补0，使样本长度=512</strong>。像这样配置的好处是可以用更少的时域数据获得<u>更平滑的频率轴</u>，同时也可以<u>增大输入维度</u>，但这实际上<strong>不能真正增加频域分辨率</strong></p>
-<h3 id="加载数据集"><a href="#加载数据集" class="headerlink" title="加载数据集"></a>加载数据集</h3><p>代码比较繁长，就不放了，注意以下几点即可</p>
-<h4 id="噪声信噪比范围问题"><a href="#噪声信噪比范围问题" class="headerlink" title="噪声信噪比范围问题"></a>噪声信噪比范围问题</h4><p>语音使用librispeech，噪声使用选煤厂噪声，当时测下来噪声平均声压级为100 db左右，如果假设大声说话声压级为80 db左右，因此最大信噪比会来到&lt;-20 db，实际训练信噪比取[-20,10]</p>
-<h4 id="音频长度截取"><a href="#音频长度截取" class="headerlink" title="音频长度截取"></a>音频长度截取</h4><p>DCCRN和大部分离线训练的AE模型很多都是取4s为一个样本。对于每个音频，<4s的进行重复拼接，>4s的则随机裁剪4s的长度</4s的进行重复拼接，></p>
-<h4 id="归一化问题"><a href="#归一化问题" class="headerlink" title="归一化问题"></a>归一化问题</h4><p>如果是直接加载的wav，那其默认数值范围就是[-1,1]。由于信号混合时都是直接通过信噪比控制数值，而通常做法就是根据<strong>语音的能量</strong>（RMS）控制噪声的增益来实现信噪比的控制，所以要先将语音控制在[-1,1]，通常有两种做法来实现归一化：</p>
-<ul>
-<li><p>由于wav加载的数值都是[-1,1]（如果不是就直接归一化），因此直接对带噪信号进行<strong>峰值归一化</strong>：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">noisy = clean + noise</span><br><span class="line"><span class="comment"># 峰值归一化: 混合后可能超出 [-1, 1], 同步缩放 noisy 和 clean</span></span><br><span class="line">peak = np.<span class="built_in">max</span>(np.<span class="built_in">abs</span>(noisy)) + <span class="number">1e-10</span></span><br><span class="line"><span class="keyword">if</span> peak &gt; <span class="number">1.0</span>:</span><br><span class="line">    noisy = noisy / peak</span><br><span class="line">    clean = clean / peak</span><br></pre></td></tr></table></figure>
-<p>即仅对较强信号进行一个峰值缩放，注意语音信号也要进行相同缩放，这样才能使语音本身数值一致</p>
-</li>
-<li><p>直接控制clean和noise<strong>本身的能量RMS</strong>，先对齐到同一较低级别，这样即使相加也不会超过[-1,1]的范围，且可以确保整个数据集中所有样本的能量分布符合真实的声学统计规律，而不是被强制拉伸到统一的峰值。</p>
-</li>
-</ul>
-<p>另外，为了防止模型输出音频也超过范围，通常会在模型最后添加一个Tanh激活函数（直接生成波形）或者直接映射到sigmoid（mask方法）</p>
-<h3 id="损失函数"><a href="#损失函数" class="headerlink" title="损失函数"></a>损失函数</h3><p>源论文是直接使用的仅SI-SDR，也可以使用MSE等常规loss</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">si_snr</span>(<span class="params">s1, s2, eps=<span class="number">1e-8</span></span>):</span><br><span class="line">    <span class="comment">#s1 = remove_dc(s1)</span></span><br><span class="line">    <span class="comment">#s2 = remove_dc(s2)</span></span><br><span class="line">    s1_s2_norm = l2_norm(s1, s2)</span><br><span class="line">    s2_s2_norm = l2_norm(s2, s2)</span><br><span class="line">    s_target =  s1_s2_norm/(s2_s2_norm+eps)*s2</span><br><span class="line">    e_nosie = s1 - s_target <span class="comment">#分母</span></span><br><span class="line">    target_norm = l2_norm(s_target, s_target)<span class="comment">#分子</span></span><br><span class="line">    noise_norm = l2_norm(e_nosie, e_nosie)</span><br><span class="line">    snr = <span class="number">10</span>*torch.log10((target_norm)/(noise_norm+eps)+eps)</span><br><span class="line">    <span class="keyword">return</span> torch.mean(snr)</span><br></pre></td></tr></table></figure>
-<p>SI-SDR值越大越好，因此作为loss的话要取一个负号</p>
-<h2 id="离线训练转在线流式推理"><a href="#离线训练转在线流式推理" class="headerlink" title="离线训练转在线流式推理"></a>离线训练转在线流式推理</h2><h3 id="流式缓存维护"><a href="#流式缓存维护" class="headerlink" title="流式缓存维护"></a>流式缓存维护</h3><h4 id="LSTM缓存维护"><a href="#LSTM缓存维护" class="headerlink" title="LSTM缓存维护"></a>LSTM缓存维护</h4><p>由于在流式推理中，是把很多chunk拼在一起，而网络是一个chunk一个chunk的处理数据，为了保证处理当前chunk时<strong>保留之前chunk的记忆</strong>，需要对模型中LSTM进行缓存维护：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">forward</span>(<span class="params">self, inputs, states=<span class="literal">None</span></span>):</span><br><span class="line">    <span class="keyword">if</span> <span class="built_in">isinstance</span>(inputs,<span class="built_in">list</span>):</span><br><span class="line">        real, imag = inputs</span><br><span class="line">    <span class="keyword">elif</span> <span class="built_in">isinstance</span>(inputs, torch.Tensor):</span><br><span class="line">        real, imag = torch.chunk(inputs,-<span class="number">1</span>)</span><br><span class="line"></span><br><span class="line">    <span class="comment"># states format:</span></span><br><span class="line">    <span class="comment">#   ( (h_r, c_r), (h_i, c_i) )  for real_lstm</span></span><br><span class="line">    <span class="comment">#   ( (h_r, c_r), (h_i, c_i) )  for imag_lstm</span></span><br><span class="line">    <span class="keyword">if</span> states <span class="keyword">is</span> <span class="keyword">not</span> <span class="literal">None</span>:</span><br><span class="line">        (h0_rl_r, c0_rl_r), (h0_rl_i, c0_rl_i) = states[<span class="number">0</span>]  <span class="comment"># real_lstm</span></span><br><span class="line">        (h0_il_r, c0_il_r), (h0_il_i, c0_il_i) = states[<span class="number">1</span>]  <span class="comment"># imag_lstm</span></span><br><span class="line">    <span class="keyword">else</span>:</span><br><span class="line">        h0_rl_r = c0_rl_r = h0_rl_i = c0_rl_i = <span class="literal">None</span></span><br><span class="line">        h0_il_r = c0_il_r = h0_il_i = c0_il_i = <span class="literal">None</span></span><br><span class="line"></span><br><span class="line">    <span class="comment"># real_lstm processes &#x27;real&#x27; and &#x27;imag&#x27; independently</span></span><br><span class="line">    <span class="keyword">if</span> h0_rl_r <span class="keyword">is</span> <span class="keyword">not</span> <span class="literal">None</span>:</span><br><span class="line">        r2r_out, (h_rl_r, c_rl_r) = self.real_lstm(real, (h0_rl_r, c0_rl_r))</span><br><span class="line">        i2r_out, (h_rl_i, c_rl_i) = self.real_lstm(imag, (h0_rl_i, c0_rl_i))</span><br><span class="line">    <span class="keyword">else</span>:</span><br><span class="line">        r2r_out, (h_rl_r, c_rl_r) = self.real_lstm(real)</span><br><span class="line">        i2r_out, (h_rl_i, c_rl_i) = self.real_lstm(imag)</span><br><span class="line"></span><br><span class="line">    <span class="comment"># imag_lstm processes &#x27;real&#x27; and &#x27;imag&#x27; independently</span></span><br><span class="line">    <span class="keyword">if</span> h0_il_r <span class="keyword">is</span> <span class="keyword">not</span> <span class="literal">None</span>:</span><br><span class="line">        r2i_out, (h_il_r, c_il_r) = self.imag_lstm(real, (h0_il_r, c0_il_r))</span><br><span class="line">        i2i_out, (h_il_i, c_il_i) = self.imag_lstm(imag, (h0_il_i, c0_il_i))</span><br><span class="line">    <span class="keyword">else</span>:</span><br><span class="line">        r2i_out, (h_il_r, c_il_r) = self.imag_lstm(real)</span><br><span class="line">        i2i_out, (h_il_i, c_il_i) = self.imag_lstm(imag)</span><br><span class="line"></span><br><span class="line">    real_out = r2r_out - i2i_out</span><br><span class="line">    imag_out = i2r_out + r2i_out</span><br><span class="line">    <span class="keyword">if</span> self.projection_dim <span class="keyword">is</span> <span class="keyword">not</span> <span class="literal">None</span>:</span><br><span class="line">        real_out = self.r_trans(real_out)</span><br><span class="line">        imag_out = self.i_trans(imag_out)</span><br><span class="line"></span><br><span class="line">    new_states = (</span><br><span class="line">        ((h_rl_r, c_rl_r), (h_rl_i, c_rl_i)),   <span class="comment"># real_lstm</span></span><br><span class="line">        ((h_il_r, c_il_r), (h_il_i, c_il_i)),   <span class="comment"># imag_lstm</span></span><br><span class="line">    )</span><br><span class="line">    <span class="keyword">return</span> [real_out, imag_out], new_states</span><br></pre></td></tr></table></figure>
-<p>源码中，共有2个LSTM，这2个LSTM会<strong>分别都进行一次实数和虚数计算</strong>，而这些计算都应该分开维护，因此最终我们需要维护的缓存<strong>共有4套</strong>，即对于同一LSTM，实数计算和虚数计算的隐藏层和细胞层都应该独立维护</p>
-<p><em>nn.LSTM的输入可以直接在第二个参数输入隐藏层和细胞层参数（即上一chunk的最后一个时间步的隐藏状态），其输出固定为[output,(h, c)]</em></p>
-<h4 id="卷积层维护"><a href="#卷积层维护" class="headerlink" title="卷积层维护"></a>卷积层维护</h4><p>当模型逐个chunk处理时，为了实现causal conv，每个chunk在左侧都会进行1个pad（卷积核大小为2的情况），所以理论上每个chunk在第每一层encoder，decoder中都有一个开头0pad，那我们在后续chunk的建模中，需不需要把这个0pad替换为上一chunk的最后一个时间步呢？具体答案会在下一节流式数据处理中讲到</p>
-<h3 id="流式数据处理"><a href="#流式数据处理" class="headerlink" title="流式数据处理"></a>流式数据处理</h3><p>对于流式数据的处理，有两种方法，它们的核心就是<strong>是否使用额外overlap</strong></p>
-<p>首先，无论是哪种方法，chunk之间都一定会存在overlap，它们是为了补充以下内容：</p>
-<ul>
-<li><p>STFT的padding。除非STFT使用center=false，所有的STFT<strong>会在左、右侧添加padding</strong>（DCCRN自定义的STFT<u>只填充左边</u>），防止对首尾加窗时超出界限。对于第一个之后的chunk，我们希望这个padding由上一段音频替代，这样可以获得更稳定的首帧数据，而我们如果将上一chunk尾部的部分数据拼接到当前chunk，就可以实现。如果overlap的长度=这个stft的padding，那么每个chunk之间的STFT频谱边界就是完全连续的</p>
-<p>其实最好的做法就是使用center=false，这样甚至都不用overlap了，但这样在训练中就会麻烦一点点。</p>
-</li>
-<li><p>causal Conv的padding。前面我们提到过causal conv的实现也是通过padding，我们同样不希望除第一个chunk之外的chunk出现padding，这样每一个chunk在卷积层都会被视作是“第一个chunk”。因此对于<strong><u>每一个</u></strong>causal conv，我们都需要<strong>上一个chunk的最后一个时间帧的特征</strong>。</p>
-<p>举个例子，DCRNN由6层encoder和decoder组成，每层中都有一个causal conv，其会在输入特征第一个时间帧之前做一帧padding，因此<strong>对于第一层causal conv，我们需要上一个chunk对应的第一层输入的最后一帧来代替padding</strong>，卷积会将这层padding帧和第一个特征帧合为一帧，因此在第二层causal conv，我们就又需要上一个chunk的<strong>第二层输入</strong>的最后一帧，注意<strong><u>层与层之间的缓存是一一对应的</u></strong>。</p>
-</li>
-</ul>
-<p>​    通过如上分析，我们想实现conv层的缓存就有两种方法：</p>
-<ul>
-<li><p>维护每一层conv输入的最后一帧缓存供下一个chunk使用，这样就不需要用额外overlap了，这样效率最高，缺点就是每一层都要维护，稍微麻烦一点</p>
-</li>
-<li><p>加入额外的overlap，让STFT重合的时间帧完全覆盖causal conv的padding范围。对于第一层conv输入，其需要上一chunk的最后一帧，对于第二层，则需要上一chunk的<strong>原本倒数第二帧</strong>（因为倒一已经被上一层conv融合了），这样算下来，标准DCCRN则需要大概13帧STFT时间帧的额外overlap（大概就是100ms），<strong>转换到时域上，这段overlap并不算短</strong>，并且这就要求当前chunk要大于100ms，这会引入额外的延迟。优点就是这样就不用专门去维护conv内存了，比较简单暴力</p>
-<p><em>再额外提一嘴，LSTM的缓存是必须维护的，因为其包括了之前所有时间帧记忆</em></p>
-</li>
-</ul>
-<p><strong><u>根据上面两种方法，就可以得到两种流式数据处理的方法：</u></strong></p>
-<ul>
-<li><p>小chunk法，<strong>仅考虑STFT的overlap</strong>，这样我们每个chunk就可以设的很小（极端地，可以直接把每个时间帧都当做一个chunk，也就是说直接对每个窗长的时域数据做FFT），STFT的overlap长度大概需要12.5ms（400*0.5/16000），我们就可以把chunk定为100甚至50ms以内，可以明显降低延迟</p>
-<p><em>这样操作需要自定义一个STFT，因为padding需要自己替换。当使用torch的stft，center=false时，就不需要考虑overlap，直接拼接各chunk即可</em></p>
-</li>
-<li><p>大chunk法，通过大量overlap避免直接维护conv缓存，这样我们的overlap大概会来到100ms以上，因此chunk大小也会跟着变大，从而使延迟增加</p>
-</li>
-</ul>
-<p>这样看下来，小chunk法确实更好，如果我们有效chunk定为50ms，那除了第一个chunk，其他chunk实际长度则为50+12.5=62.5ms（或者说第一个chunk的12.5ms全为0padding），多出来的12.5ms会在转stft中消失，最终模型输出仍为50ms</p>
-
-      
-    </div>
-
-    
-    
-    
-      <footer class="post-footer">
-        <div class="post-eof"></div>
-      </footer>
-  </article>
-  
-  
-  
-
   
   <nav class="pagination">
     <span class="page-number current">1</span><a class="page-number" href="/page/2/">2</a><span class="space">&hellip;</span><a class="page-number" href="/page/25/">25</a><a class="extend next" rel="next" href="/page/2/"><i class="fa fa-angle-right" aria-label="下一页"></i></a>
@@ -680,7 +640,7 @@ Y_i=W_r∗X_i+W_i∗X_r</script><p>也就是说，一层Complex Conv就进行了
       <div class="site-state-item site-state-posts">
           <a href="/archives/">
         
-          <span class="site-state-item-count">74</span>
+          <span class="site-state-item-count">75</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>

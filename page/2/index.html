@@ -197,6 +197,196 @@
   
   
   <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/06/25/%E8%AE%BA%E6%96%87%E7%B2%BE%E8%AF%BB/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/zoe.gif">
+      <meta itemprop="name" content="dhk">
+      <meta itemprop="description" content="记录一些学习日常">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="小董的BLOG">
+    </span>
+      <header class="post-header">
+        <h2 class="post-title" itemprop="name headline">
+          
+            <a href="/2026/06/25/%E8%AE%BA%E6%96%87%E7%B2%BE%E8%AF%BB/" class="post-title-link" itemprop="url">语音增强经典模型论文精读与实现</a>
+        </h2>
+
+        <div class="post-meta">
+		  
+		  
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-calendar"></i>
+              </span>
+              <span class="post-meta-item-text">发表于</span>
+
+              <time title="创建时间：2026-06-25 09:37:53" itemprop="dateCreated datePublished" datetime="2026-06-25T09:37:53+08:00">2026-06-25</time>
+            </span>
+              <span class="post-meta-item">
+                <span class="post-meta-item-icon">
+                  <i class="far fa-calendar-check"></i>
+                </span>
+                <span class="post-meta-item-text">更新于</span>
+                <time title="修改时间：2026-07-17 16:58:12" itemprop="dateModified" datetime="2026-07-17T16:58:12+08:00">2026-07-17</time>
+              </span>
+
+          
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+      
+          <h1 id="FullSubNet"><a href="#FullSubNet" class="headerlink" title="FullSubNet"></a>FullSubNet</h1><p>核心思路：将一个<strong>纯全频带模型</strong>和一个<strong>纯子频带模型</strong>依次连接起来，并利用实际的联合训练将这两种模型的优点结合起来。</p>
+<ul>
+<li>全频带模型：输入全频带 带噪语音频谱，输出全频带 预测纯净语音 的模型。全频带模型可以捕获全局上下文谱和长距离交叉频带依赖，但<strong>缺乏信号平稳性建模和关注局部谱模式的能力</strong></li>
+<li>子频带模型：模型的输入由一个频率和多个上下文频率组成。输出是对应频率的纯净语音。所有频率都是独立处理。由于噪声较于语音更加平稳，因此其可以通过对局部频带的平稳性建模区分噪声和语音；<strong>但对于信噪比极低的子带，效果不佳，因为其无法利用全频带信息。</strong></li>
+</ul>
+<p>通俗理解，子频带模型负责学习不同频段输入的分布，以<strong>得到不同频段的增强规则</strong>；全频带模型则负责学习<strong>全频带上频率的分布情况</strong>，以补充子频带模型没有利用全频带信息的缺陷</p>
+<h2 id="输入"><a href="#输入" class="headerlink" title="输入"></a>输入</h2><p>首先需要强调一点，在FullSubNet中，<strong><u>两个模型的建模方向均为时间轴（核心！！！）</u></strong>，也就是输出序列的长度为T</p>
+<ul>
+<li>全频带模型：输入直接是带噪语音的stft频谱</li>
+<li>子频带模型：全频带输出的格式为（B，1，F，T），原始FullSubNet会先将其reshape为（BxF，1，1，T），第一个1代表通道数，在此处没有意义；第二个1代表<strong>选择的当前频段</strong>，即全频带输出会将每个频段分离，<strong>每个频段信号都视作单个样本</strong>；此外，FullSubNet还会从原始带噪语音中选择相同频段和周围频段（（BxF，1，N，T），N为全频带当前样本频段的上下N个相邻频段），最后与全频带输出进行拼接，也就是子频带模型的输入为（BxF，1，1+N，T）</li>
+</ul>
+<h2 id="模型结构"><a href="#模型结构" class="headerlink" title="模型结构"></a>模型结构</h2><img src="/images/loading.png" data-original="/2026/06/25/%E8%AE%BA%E6%96%87%E7%B2%BE%E8%AF%BB/model.png" class title="FullSubNet"> 
+<p>全频带模型和子频带模型的结构完全一致，但由于子频带模型样本更小，因此其LSTM中<strong>隐藏层也相对小了一点</strong>；同时，由于子带模型输出的就是当前T时刻，对应频段的mask，因此也<strong>没有布置激活函数</strong></p>
+<p>原文使用的归一化是直接对每个样本的<strong>所有维度求均值</strong>再除以该均值</p>
+<h2 id="训练目标"><a href="#训练目标" class="headerlink" title="训练目标"></a>训练目标</h2><p>模型的输出，也就是子频带模型输出为（B，F，2，T），分别代表实部虚部的mask，这样就可以同时修正幅度和相位：</p>
+<script type="math/tex; mode=display">
+\hat M(t,f)=\hat M_r(t,f)+j\hat M_i(t,f)</script><p>而对于带噪语音，其可以表示为：</p>
+<script type="math/tex; mode=display">
+Y=S+N → S=MY</script><p>因此理想mask可以表示为：</p>
+<script type="math/tex; mode=display">
+M(t,f)= \frac {S}{Y}</script><p>然后直接拟合mask即可</p>
+<h2 id="总结"><a href="#总结" class="headerlink" title="总结"></a>总结</h2><p>其实FullSubNet的核心就是在全频带模型后接了一个子频带模型，该子频带模型用共享的参数处理所有的子频带特征，其他就没啥了</p>
+<h1 id="DCCRN"><a href="#DCCRN" class="headerlink" title="DCCRN"></a>DCCRN</h1><h2 id="CRN"><a href="#CRN" class="headerlink" title="CRN"></a>CRN</h2><p>在介绍DCCRN前，我们需要先知道它的核心框架，CRN：Convolutional Recurrent Network</p>
+<p>在语音领域，CRN同时结合了CNN局部能力强、RNN能学习长程依赖的优点，提出了一个经典的Encoder-Decoder结构：</p>
+<img src="/images/loading.png" data-original="/2026/06/25/%E8%AE%BA%E6%96%87%E7%B2%BE%E8%AF%BB/crn.png" class title="This is an image"> 
+<h3 id="Encoder"><a href="#Encoder" class="headerlink" title="Encoder"></a>Encoder</h3><p>由若干层Conv2D和BN、ELU组成</p>
+<p>每层Conv2D的参数通常为：<code>kernel=(5/3,2),stride=(2,1)</code>对应输入形状（B，C，F，T），即Encoder会通过卷积<strong><u>逐步降采样频率信息</u></strong>，而时间长度则保持不变（但时间轴上也会做卷积）</p>
+<p>对于离线增强任务，使用普通卷积，而对于在线增强推理任务，<strong>由于未来信息不可知，因此会使用掩码卷积（causal conv）</strong>，由于卷积核是有宽度的，因此其原理会比Transformer中的causal mask使用的三角矩阵更复杂一丢丢：</p>
+<p>假设现在数据为<code>x0 x1 x2</code>，卷积核大小为3，步长为1</p>
+<p>那对x0的传统卷积窗口则为：<code>pad x0 x1</code>，即pad默认在两边</p>
+<p>而在实时场景中t0时刻我们只有x0，没有x1，因此我们的causal conv的窗口即为：<code>pad pad x0</code>即全部在左边pad</p>
+<p>再举个例子就是，我们如果对x2进行causal conv，窗口即为<code>x0 x1 x2</code>，在数值上等同于对x1进行普通conv，但是<strong>他们代表的意义是不同的（对应的时间步不同）</strong></p>
+<p>源码中的实现如下：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">forward</span>(<span class="params">self,inputs</span>):</span><br><span class="line">    <span class="keyword">if</span> self.padding[<span class="number">1</span>] != <span class="number">0</span> <span class="keyword">and</span> self.causal:</span><br><span class="line">        inputs = F.pad(inputs,[self.kernel_size-<span class="number">1</span>, <span class="number">0</span>,<span class="number">0</span>,<span class="number">0</span>]) </span><br></pre></td></tr></table></figure>
+<p>这里顺便说一下F.pad的用法，对于第二个参数，也就是这里的<code>[self.kernel_size-1, 0,0,0]</code>，其代表的是：</p>
+<p>在<strong>最后一维</strong>的左边添加self.kernel_size-1个pad，右边不添加pad，在倒数第二维左右都不添加pad。最重要的就是其顺序是从最后一维开始指定，该参数最小为2维，最多不设上限，也就是这里也可以就是[self.kernel_size-1, 0]</p>
+<h3 id="LSTM"><a href="#LSTM" class="headerlink" title="LSTM"></a>LSTM</h3><p>Encoder最终会输出（B，C’，F‘，T），CRN中将其reshape为（B，T，C‘ x F’）作为输入</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># [2, 256, 4, 200] = [2, 1024, 200] =&gt; [2, 200, 1024]</span></span><br><span class="line">lstm_in = e_5.reshape(batch_size, n_channels * n_f_bins, n_frame_size).permute(<span class="number">0</span>, <span class="number">2</span>, <span class="number">1</span>)</span><br><span class="line">lstm_out, _ = self.lstm_layer(lstm_in)  <span class="comment"># [2, 200, 1024]</span></span><br><span class="line">lstm_out = lstm_out.permute(<span class="number">0</span>, <span class="number">2</span>, <span class="number">1</span>).reshape(batch_size, n_channels, n_f_bins, n_frame_size)  <span class="comment"># [2, 256, 4, 200]</span></span><br></pre></td></tr></table></figure>
+<h3 id="Decoder"><a href="#Decoder" class="headerlink" title="Decoder"></a>Decoder</h3><p>Decoder使用ConvTranspose2d将LSTM输出还原为原始输入形状，对于反卷积，其原理就是插零+普通卷积进行上采样。为了防止上采样丢失高频细节，Decoder与Encoder之间还存在对应的skip connection以<strong>保留高频细节：</strong></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">d_1 = self.tran_conv_block_1(torch.cat((lstm_out, e_5), <span class="number">1</span>))</span><br><span class="line">d_2 = self.tran_conv_block_2(torch.cat((d_1, e_4), <span class="number">1</span>))</span><br><span class="line">d_3 = self.tran_conv_block_3(torch.cat((d_2, e_3), <span class="number">1</span>))</span><br><span class="line">d_4 = self.tran_conv_block_4(torch.cat((d_3, e_2), <span class="number">1</span>))</span><br><span class="line">d_5 = self.tran_conv_block_5(torch.cat((d_4, e_1), <span class="number">1</span>))</span><br></pre></td></tr></table></figure>
+<p>最终，Decoder输出<strong><u>增强的Mask</u></strong></p>
+<p><em>CRN和DCCRN都是参考的U-Net的skip connection结构，<strong><u>即使用cat</u></strong>，而不是ResNet系的叠加，这样可以更好保留encoder和decoder各自的特征，但计算消耗会变大</em></p>
+<h2 id="CRN以及传统AE任务的缺陷"><a href="#CRN以及传统AE任务的缺陷" class="headerlink" title="CRN以及传统AE任务的缺陷"></a>CRN以及传统AE任务的缺陷</h2><p>CRN预测的仅为幅值谱，在最终增强中使用的是noisy的相位，在低信噪比下性能有限。而对于预测复数谱的模型来说，输出的实部和虚部仅仅是输出的两个channel，<strong><u>模型并没有被显式告知这两个channel满足复数乘法规律</u></strong>，并且这些模型内部计算也全部都是实数表示，也就是说仅仅通过拟合来使模型最终输出倾向于一个实部值一个虚部值，并没有还原复数本身的结构</p>
+<h3 id="Complex-Conv"><a href="#Complex-Conv" class="headerlink" title="Complex Conv"></a>Complex Conv</h3><p>因此，DCCRN直接提出了一个<strong><u>可以直接接收复数输入的卷积模块</u></strong>：</p>
+<p>对于输入：</p>
+<script type="math/tex; mode=display">
+X_r+jX_i</script><p>卷积核对应的也为：</p>
+<script type="math/tex; mode=display">
+W_r+jW_i</script><p><strong>按照复数乘法规律</strong>，则卷积输出为：<strong><u>（DCCRN核心公式）</u></strong></p>
+<script type="math/tex; mode=display">
+Y_r=W_r∗X_r−W_i∗X_i</script><script type="math/tex; mode=display">
+Y_i=W_r∗X_i+W_i∗X_r</script><p>也就是说，一层Complex Conv就进行了4次卷积，更符合STFT的物理意义</p>
+<p>其具体代码就是将Wr和Wi分别定义为两个卷积层：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">if</span> self.complex_axis == <span class="number">0</span>:<span class="comment">#已将实部虚部cat在同一维</span></span><br><span class="line">    real = self.real_conv(inputs)</span><br><span class="line">    imag = self.imag_conv(inputs)</span><br><span class="line">    real2real,imag2real = torch.chunk(real,<span class="number">2</span>, self.complex_axis)</span><br><span class="line">    real2imag,imag2imag = torch.chunk(imag,<span class="number">2</span>, self.complex_axis)</span><br><span class="line">    </span><br><span class="line"><span class="keyword">else</span>:</span><br><span class="line">    <span class="keyword">if</span> <span class="built_in">isinstance</span>(inputs, torch.Tensor):</span><br><span class="line">        real,imag = torch.chunk(inputs, <span class="number">2</span>, self.complex_axis)</span><br><span class="line"></span><br><span class="line">    real2real = self.real_conv(real,)</span><br><span class="line">    imag2imag = self.imag_conv(imag,)</span><br><span class="line"></span><br><span class="line">    real2imag = self.imag_conv(real)</span><br><span class="line">    imag2real = self.real_conv(imag)</span><br><span class="line"></span><br><span class="line">real = real2real - imag2imag</span><br><span class="line">imag = real2imag + imag2real</span><br><span class="line">out = torch.cat([real, imag], self.complex_axis)</span><br></pre></td></tr></table></figure>
+<p>对应的，Batchnorm也加入了协方差来使复数整体归一化，激活函数也改为了复数输入形式</p>
+<h3 id="complex-LSTM"><a href="#complex-LSTM" class="headerlink" title="complex LSTM"></a>complex LSTM</h3><p>格式与complex conv基本一致，也是将两层LSTM结构化复数格式，不再赘述</p>
+<h3 id="输出"><a href="#输出" class="headerlink" title="输出"></a>输出</h3><p>DCCRN最终输出的是CRM（复数比例mask），即：</p>
+<script type="math/tex; mode=display">
+(\hat S_r+ j\hat S_i)=(M_r+jM_i)(Y_r+jY_i)</script><p>损失函数为复数谱的MSE和SI-SNR</p>
+<h2 id="LibriSpeech实战"><a href="#LibriSpeech实战" class="headerlink" title="LibriSpeech实战"></a>LibriSpeech实战</h2><h3 id="模型参数配置"><a href="#模型参数配置" class="headerlink" title="模型参数配置"></a>模型参数配置</h3><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 创建模型 (默认配置)</span></span><br><span class="line">model = DCCRN(</span><br><span class="line">  rnn_layers=<span class="number">2</span>,        <span class="comment"># LSTM 层数</span></span><br><span class="line">  rnn_units=<span class="number">128</span>,       <span class="comment"># LSTM 隐藏单元数</span></span><br><span class="line">  win_len=<span class="number">400</span>,         <span class="comment"># STFT 窗长，16K对应25ms</span></span><br><span class="line">  win_inc=<span class="number">100</span>,         <span class="comment"># STFT 帧移</span></span><br><span class="line">  fft_len=<span class="number">512</span>,         <span class="comment"># FFT 点数</span></span><br><span class="line">  win_type=<span class="string">&#x27;hann&#x27;</span>,     <span class="comment"># 窗函数类型</span></span><br><span class="line">  masking_mode=<span class="string">&#x27;E&#x27;</span>,    <span class="comment"># 掩蔽模式: &#x27;E&#x27;, &#x27;C&#x27;, &#x27;R&#x27;</span></span><br><span class="line">  use_clstm=<span class="literal">False</span>,     <span class="comment"># 是否使用复数LSTM</span></span><br><span class="line">  use_cbn=<span class="literal">False</span>,       <span class="comment"># 是否使用复数BatchNorm</span></span><br><span class="line">  kernel_size=<span class="number">5</span>,       <span class="comment"># 卷积核大小</span></span><br><span class="line">  kernel_num=[<span class="number">16</span>,<span class="number">32</span>,<span class="number">64</span>,<span class="number">128</span>,<span class="number">256</span>,<span class="number">256</span>]  <span class="comment"># 各层通道数</span></span><br><span class="line">)</span><br></pre></td></tr></table></figure>
+<p>对于masking_mode，对应网络最终输出的mask格式：</p>
+<ul>
+<li>E：估计幅度掩蔽 + 相位修正 (tanh 限制幅度)</li>
+<li>C：复数乘法掩蔽 (直接估计复数 mask)  </li>
+<li>R： 实数掩蔽 (实部和虚部分别乘 mask)   </li>
+</ul>
+<p>use_clstm和use_cbn则是选择是否要在LSTM和BN中也使用复数计算模型，当使用复数LSTM时，官方代码的卷积核对应也增大为了<code>kernel_num=[32, 64, 128, 256, 256, 256]</code></p>
+<p>在论文中，如下参数是性能最好的配置：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line">model = DCCRN(</span><br><span class="line">    rnn_layers=<span class="number">2</span>,</span><br><span class="line">    rnn_units=<span class="number">128</span>,</span><br><span class="line">    win_len=<span class="number">400</span>,</span><br><span class="line">    win_inc=<span class="number">100</span>,</span><br><span class="line">    fft_len=<span class="number">512</span>,</span><br><span class="line">    win_type=<span class="string">&#x27;hann&#x27;</span>,</span><br><span class="line">    masking_mode=<span class="string">&#x27;E&#x27;</span>,</span><br><span class="line">    use_clstm=<span class="literal">True</span>,</span><br><span class="line">    use_cbn=<span class="literal">True</span>,</span><br><span class="line">    kernel_size=<span class="number">5</span>,</span><br><span class="line">    kernel_num=[<span class="number">32</span>, <span class="number">64</span>, <span class="number">128</span>, <span class="number">256</span>, <span class="number">256</span>, <span class="number">256</span>],</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
+<p>前向传播</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">forward</span>(<span class="params">self, inputs, lens=<span class="literal">None</span></span>):</span><br><span class="line">    specs = self.stft(inputs)</span><br><span class="line">    real = specs[:,:self.fft_len//<span class="number">2</span>+<span class="number">1</span>]</span><br><span class="line">    imag = specs[:,self.fft_len//<span class="number">2</span>+<span class="number">1</span>:]</span><br><span class="line">    spec_mags = torch.sqrt(real**<span class="number">2</span>+imag**<span class="number">2</span>+<span class="number">1e-8</span>)</span><br><span class="line">    spec_mags = spec_mags</span><br><span class="line">    spec_phase = torch.atan2(imag, real)</span><br><span class="line">    spec_phase = spec_phase</span><br><span class="line">    cspecs = torch.stack([real,imag],<span class="number">1</span>)</span><br><span class="line">    cspecs = cspecs[:,:,<span class="number">1</span>:]</span><br><span class="line">    <span class="string">&#x27;&#x27;&#x27;</span></span><br><span class="line"><span class="string">    means = torch.mean(cspecs, [1,2,3], keepdim=True)</span></span><br><span class="line"><span class="string">    std = torch.std(cspecs, [1,2,3], keepdim=True )</span></span><br><span class="line"><span class="string">    normed_cspecs = (cspecs-means)/(std+1e-8)</span></span><br><span class="line"><span class="string">    out = normed_cspecs</span></span><br><span class="line"><span class="string">    &#x27;&#x27;&#x27;</span> </span><br><span class="line"></span><br><span class="line">    out = cspecs</span><br><span class="line">    encoder_out = []</span><br><span class="line">    </span><br><span class="line">    <span class="keyword">for</span> idx, layer <span class="keyword">in</span> <span class="built_in">enumerate</span>(self.encoder):</span><br><span class="line">        out = layer(out)</span><br><span class="line">    <span class="comment">#    print(&#x27;encoder&#x27;, out.size())</span></span><br><span class="line">        encoder_out.append(out)</span><br><span class="line">    </span><br><span class="line">    batch_size, channels, dims, lengths = out.size()</span><br><span class="line">    out = out.permute(<span class="number">3</span>, <span class="number">0</span>, <span class="number">1</span>, <span class="number">2</span>)</span><br><span class="line">    <span class="keyword">if</span> self.use_clstm:</span><br><span class="line">        r_rnn_in = out[:,:,:channels//<span class="number">2</span>]</span><br><span class="line">        i_rnn_in = out[:,:,channels//<span class="number">2</span>:]</span><br><span class="line">        r_rnn_in = torch.reshape(r_rnn_in, [lengths, batch_size, channels//<span class="number">2</span>*dims])</span><br><span class="line">        i_rnn_in = torch.reshape(i_rnn_in, [lengths, batch_size, channels//<span class="number">2</span>*dims])</span><br><span class="line">    </span><br><span class="line">        r_rnn_in, i_rnn_in = self.enhance([r_rnn_in, i_rnn_in])</span><br><span class="line"></span><br><span class="line">        r_rnn_in = torch.reshape(r_rnn_in, [lengths, batch_size, channels//<span class="number">2</span>, dims])</span><br><span class="line">        i_rnn_in = torch.reshape(i_rnn_in, [lengths, batch_size, channels//<span class="number">2</span>, dims]) </span><br><span class="line">        out = torch.cat([r_rnn_in, i_rnn_in],<span class="number">2</span>)</span><br><span class="line">    </span><br><span class="line">    <span class="keyword">else</span>:</span><br><span class="line">        <span class="comment"># to [L, B, C, D]</span></span><br><span class="line">        out = torch.reshape(out, [lengths, batch_size, channels*dims])</span><br><span class="line">        out, _ = self.enhance(out)</span><br><span class="line">        out = self.tranform(out)</span><br><span class="line">        out = torch.reshape(out, [lengths, batch_size, channels, dims])</span><br><span class="line">   </span><br><span class="line">    out = out.permute(<span class="number">1</span>, <span class="number">2</span>, <span class="number">3</span>, <span class="number">0</span>)</span><br><span class="line">    </span><br><span class="line">    <span class="keyword">for</span> idx <span class="keyword">in</span> <span class="built_in">range</span>(<span class="built_in">len</span>(self.decoder)):</span><br><span class="line">        out = complex_cat([out,encoder_out[-<span class="number">1</span> - idx]],<span class="number">1</span>)</span><br><span class="line">        out = self.decoder[idx](out)</span><br><span class="line">        out = out[...,<span class="number">1</span>:]</span><br><span class="line">    <span class="comment">#    print(&#x27;decoder&#x27;, out.size())</span></span><br><span class="line">    mask_real = out[:,<span class="number">0</span>]</span><br><span class="line">    mask_imag = out[:,<span class="number">1</span>] </span><br><span class="line">    mask_real = F.pad(mask_real, [<span class="number">0</span>,<span class="number">0</span>,<span class="number">1</span>,<span class="number">0</span>])</span><br><span class="line">    mask_imag = F.pad(mask_imag, [<span class="number">0</span>,<span class="number">0</span>,<span class="number">1</span>,<span class="number">0</span>])</span><br><span class="line">    </span><br><span class="line">    <span class="keyword">if</span> self.masking_mode == <span class="string">&#x27;E&#x27;</span> :</span><br><span class="line">        mask_mags = (mask_real**<span class="number">2</span>+mask_imag**<span class="number">2</span>)**<span class="number">0.5</span></span><br><span class="line">        real_phase = mask_real/(mask_mags+<span class="number">1e-8</span>)</span><br><span class="line">        imag_phase = mask_imag/(mask_mags+<span class="number">1e-8</span>)</span><br><span class="line">        mask_phase = torch.atan2(</span><br><span class="line">                        imag_phase,</span><br><span class="line">                        real_phase</span><br><span class="line">                    ) </span><br><span class="line"></span><br><span class="line">        <span class="comment">#mask_mags = torch.clamp_(mask_mags,0,100) </span></span><br><span class="line">        mask_mags = torch.tanh(mask_mags)</span><br><span class="line">        est_mags = mask_mags*spec_mags </span><br><span class="line">        est_phase = spec_phase + mask_phase</span><br><span class="line">        real = est_mags*torch.cos(est_phase)</span><br><span class="line">        imag = est_mags*torch.sin(est_phase) </span><br><span class="line">    <span class="keyword">elif</span> self.masking_mode == <span class="string">&#x27;C&#x27;</span>:</span><br><span class="line">        real,imag = real*mask_real-imag*mask_imag, real*mask_imag+imag*mask_real</span><br><span class="line">    <span class="keyword">elif</span> self.masking_mode == <span class="string">&#x27;R&#x27;</span>:</span><br><span class="line">        real, imag = real*mask_real, imag*mask_imag </span><br><span class="line">    </span><br><span class="line">    out_spec = torch.cat([real, imag], <span class="number">1</span>) </span><br><span class="line">    out_wav = self.istft(out_spec)</span><br><span class="line">     </span><br><span class="line">    out_wav = torch.squeeze(out_wav, <span class="number">1</span>)</span><br><span class="line">    <span class="comment">#out_wav = torch.tanh(out_wav)</span></span><br><span class="line">    out_wav = torch.clamp_(out_wav,-<span class="number">1</span>,<span class="number">1</span>)</span><br><span class="line">    <span class="keyword">return</span> out_spec,  out_wav</span><br></pre></td></tr></table></figure>
+<h3 id="ConvSTFT"><a href="#ConvSTFT" class="headerlink" title="ConvSTFT"></a>ConvSTFT</h3><p>在DCCRN中，由于2020年torch还没有推出支持自动求导的STFT，因此其使用Conv1d函数来实现了一个可微的STFT，需要注意的是，此处使用Conv1d正常来说仅是为了实现STFT，因此其权重是固定为傅里叶基的</p>
+<p>由代码可得知，模型的输入直接就是（b，采样点），因此直接输入音频即可</p>
+<p>另外还有一点要说明一下，在语音领域一个常用的STFT配置是：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">fs=<span class="number">16000</span></span><br><span class="line">win_length=<span class="number">400</span></span><br><span class="line">hop=<span class="number">100</span></span><br><span class="line">n_fft=<span class="number">512</span></span><br></pre></td></tr></table></figure>
+<p>此处窗长小于了傅里叶变换次数，但对于离散傅里叶变换（可见<a href="https://dhkkkkkk.github.io/2025/10/17/math-base/">信号处理基础算法 | 小董的BLOG</a>），我们要求时间采样点（也就是STFT的窗长）要等于傅里叶变换次数，在几乎所有库函数中，<strong>会自动补0，使样本长度=512</strong>。像这样配置的好处是可以用更少的时域数据获得<u>更平滑的频率轴</u>，同时也可以<u>增大输入维度</u>，但这实际上<strong>不能真正增加频域分辨率</strong></p>
+<h3 id="加载数据集"><a href="#加载数据集" class="headerlink" title="加载数据集"></a>加载数据集</h3><p>代码比较繁长，就不放了，注意以下几点即可</p>
+<h4 id="噪声信噪比范围问题"><a href="#噪声信噪比范围问题" class="headerlink" title="噪声信噪比范围问题"></a>噪声信噪比范围问题</h4><p>语音使用librispeech，噪声使用选煤厂噪声，当时测下来噪声平均声压级为100 db左右，如果假设大声说话声压级为80 db左右，因此最大信噪比会来到&lt;-20 db，实际训练信噪比取[-20,10]</p>
+<h4 id="音频长度截取"><a href="#音频长度截取" class="headerlink" title="音频长度截取"></a>音频长度截取</h4><p>DCCRN和大部分离线训练的AE模型很多都是取4s为一个样本。对于每个音频，<4s的进行重复拼接，>4s的则随机裁剪4s的长度</4s的进行重复拼接，></p>
+<h4 id="归一化问题"><a href="#归一化问题" class="headerlink" title="归一化问题"></a>归一化问题</h4><p>如果是直接加载的wav，那其默认数值范围就是[-1,1]。由于信号混合时都是直接通过信噪比控制数值，而通常做法就是根据<strong>语音的能量</strong>（RMS）控制噪声的增益来实现信噪比的控制，所以要先将语音控制在[-1,1]，通常有两种做法来实现归一化：</p>
+<ul>
+<li><p>由于wav加载的数值都是[-1,1]（如果不是就直接归一化），因此直接对带噪信号进行<strong>峰值归一化</strong>：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">noisy = clean + noise</span><br><span class="line"><span class="comment"># 峰值归一化: 混合后可能超出 [-1, 1], 同步缩放 noisy 和 clean</span></span><br><span class="line">peak = np.<span class="built_in">max</span>(np.<span class="built_in">abs</span>(noisy)) + <span class="number">1e-10</span></span><br><span class="line"><span class="keyword">if</span> peak &gt; <span class="number">1.0</span>:</span><br><span class="line">    noisy = noisy / peak</span><br><span class="line">    clean = clean / peak</span><br></pre></td></tr></table></figure>
+<p>即仅对较强信号进行一个峰值缩放，注意语音信号也要进行相同缩放，这样才能使语音本身数值一致</p>
+</li>
+<li><p>直接控制clean和noise<strong>本身的能量RMS</strong>，先对齐到同一较低级别，这样即使相加也不会超过[-1,1]的范围，且可以确保整个数据集中所有样本的能量分布符合真实的声学统计规律，而不是被强制拉伸到统一的峰值。</p>
+</li>
+</ul>
+<p>另外，为了防止模型输出音频也超过范围，通常会在模型最后添加一个Tanh激活函数（直接生成波形）或者直接映射到sigmoid（mask方法）</p>
+<h3 id="损失函数"><a href="#损失函数" class="headerlink" title="损失函数"></a>损失函数</h3><p>源论文是直接使用的仅SI-SDR，也可以使用MSE等常规loss</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">si_snr</span>(<span class="params">s1, s2, eps=<span class="number">1e-8</span></span>):</span><br><span class="line">    <span class="comment">#s1 = remove_dc(s1)</span></span><br><span class="line">    <span class="comment">#s2 = remove_dc(s2)</span></span><br><span class="line">    s1_s2_norm = l2_norm(s1, s2)</span><br><span class="line">    s2_s2_norm = l2_norm(s2, s2)</span><br><span class="line">    s_target =  s1_s2_norm/(s2_s2_norm+eps)*s2</span><br><span class="line">    e_nosie = s1 - s_target <span class="comment">#分母</span></span><br><span class="line">    target_norm = l2_norm(s_target, s_target)<span class="comment">#分子</span></span><br><span class="line">    noise_norm = l2_norm(e_nosie, e_nosie)</span><br><span class="line">    snr = <span class="number">10</span>*torch.log10((target_norm)/(noise_norm+eps)+eps)</span><br><span class="line">    <span class="keyword">return</span> torch.mean(snr)</span><br></pre></td></tr></table></figure>
+<p>SI-SDR值越大越好，因此作为loss的话要取一个负号</p>
+<h2 id="离线训练转在线流式推理"><a href="#离线训练转在线流式推理" class="headerlink" title="离线训练转在线流式推理"></a>离线训练转在线流式推理</h2><h3 id="流式缓存维护"><a href="#流式缓存维护" class="headerlink" title="流式缓存维护"></a>流式缓存维护</h3><h4 id="LSTM缓存维护"><a href="#LSTM缓存维护" class="headerlink" title="LSTM缓存维护"></a>LSTM缓存维护</h4><p>由于在流式推理中，是把很多chunk拼在一起，而网络是一个chunk一个chunk的处理数据，为了保证处理当前chunk时<strong>保留之前chunk的记忆</strong>，需要对模型中LSTM进行缓存维护：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">forward</span>(<span class="params">self, inputs, states=<span class="literal">None</span></span>):</span><br><span class="line">    <span class="keyword">if</span> <span class="built_in">isinstance</span>(inputs,<span class="built_in">list</span>):</span><br><span class="line">        real, imag = inputs</span><br><span class="line">    <span class="keyword">elif</span> <span class="built_in">isinstance</span>(inputs, torch.Tensor):</span><br><span class="line">        real, imag = torch.chunk(inputs,-<span class="number">1</span>)</span><br><span class="line"></span><br><span class="line">    <span class="comment"># states format:</span></span><br><span class="line">    <span class="comment">#   ( (h_r, c_r), (h_i, c_i) )  for real_lstm</span></span><br><span class="line">    <span class="comment">#   ( (h_r, c_r), (h_i, c_i) )  for imag_lstm</span></span><br><span class="line">    <span class="keyword">if</span> states <span class="keyword">is</span> <span class="keyword">not</span> <span class="literal">None</span>:</span><br><span class="line">        (h0_rl_r, c0_rl_r), (h0_rl_i, c0_rl_i) = states[<span class="number">0</span>]  <span class="comment"># real_lstm</span></span><br><span class="line">        (h0_il_r, c0_il_r), (h0_il_i, c0_il_i) = states[<span class="number">1</span>]  <span class="comment"># imag_lstm</span></span><br><span class="line">    <span class="keyword">else</span>:</span><br><span class="line">        h0_rl_r = c0_rl_r = h0_rl_i = c0_rl_i = <span class="literal">None</span></span><br><span class="line">        h0_il_r = c0_il_r = h0_il_i = c0_il_i = <span class="literal">None</span></span><br><span class="line"></span><br><span class="line">    <span class="comment"># real_lstm processes &#x27;real&#x27; and &#x27;imag&#x27; independently</span></span><br><span class="line">    <span class="keyword">if</span> h0_rl_r <span class="keyword">is</span> <span class="keyword">not</span> <span class="literal">None</span>:</span><br><span class="line">        r2r_out, (h_rl_r, c_rl_r) = self.real_lstm(real, (h0_rl_r, c0_rl_r))</span><br><span class="line">        i2r_out, (h_rl_i, c_rl_i) = self.real_lstm(imag, (h0_rl_i, c0_rl_i))</span><br><span class="line">    <span class="keyword">else</span>:</span><br><span class="line">        r2r_out, (h_rl_r, c_rl_r) = self.real_lstm(real)</span><br><span class="line">        i2r_out, (h_rl_i, c_rl_i) = self.real_lstm(imag)</span><br><span class="line"></span><br><span class="line">    <span class="comment"># imag_lstm processes &#x27;real&#x27; and &#x27;imag&#x27; independently</span></span><br><span class="line">    <span class="keyword">if</span> h0_il_r <span class="keyword">is</span> <span class="keyword">not</span> <span class="literal">None</span>:</span><br><span class="line">        r2i_out, (h_il_r, c_il_r) = self.imag_lstm(real, (h0_il_r, c0_il_r))</span><br><span class="line">        i2i_out, (h_il_i, c_il_i) = self.imag_lstm(imag, (h0_il_i, c0_il_i))</span><br><span class="line">    <span class="keyword">else</span>:</span><br><span class="line">        r2i_out, (h_il_r, c_il_r) = self.imag_lstm(real)</span><br><span class="line">        i2i_out, (h_il_i, c_il_i) = self.imag_lstm(imag)</span><br><span class="line"></span><br><span class="line">    real_out = r2r_out - i2i_out</span><br><span class="line">    imag_out = i2r_out + r2i_out</span><br><span class="line">    <span class="keyword">if</span> self.projection_dim <span class="keyword">is</span> <span class="keyword">not</span> <span class="literal">None</span>:</span><br><span class="line">        real_out = self.r_trans(real_out)</span><br><span class="line">        imag_out = self.i_trans(imag_out)</span><br><span class="line"></span><br><span class="line">    new_states = (</span><br><span class="line">        ((h_rl_r, c_rl_r), (h_rl_i, c_rl_i)),   <span class="comment"># real_lstm</span></span><br><span class="line">        ((h_il_r, c_il_r), (h_il_i, c_il_i)),   <span class="comment"># imag_lstm</span></span><br><span class="line">    )</span><br><span class="line">    <span class="keyword">return</span> [real_out, imag_out], new_states</span><br></pre></td></tr></table></figure>
+<p>源码中，共有2个LSTM，这2个LSTM会<strong>分别都进行一次实数和虚数计算</strong>，而这些计算都应该分开维护，因此最终我们需要维护的缓存<strong>共有4套</strong>，即对于同一LSTM，实数计算和虚数计算的隐藏层和细胞层都应该独立维护</p>
+<p><em>nn.LSTM的输入可以直接在第二个参数输入隐藏层和细胞层参数（即上一chunk的最后一个时间步的隐藏状态），其输出固定为[output,(h, c)]</em></p>
+<h4 id="卷积层维护"><a href="#卷积层维护" class="headerlink" title="卷积层维护"></a>卷积层维护</h4><p>当模型逐个chunk处理时，为了实现causal conv，每个chunk在左侧都会进行1个pad（卷积核大小为2的情况），所以理论上每个chunk在第每一层encoder，decoder中都有一个开头0pad，那我们在后续chunk的建模中，需不需要把这个0pad替换为上一chunk的最后一个时间步呢？具体答案会在下一节流式数据处理中讲到</p>
+<h3 id="流式数据处理"><a href="#流式数据处理" class="headerlink" title="流式数据处理"></a>流式数据处理</h3><p>对于流式数据的处理，有两种方法，它们的核心就是<strong>是否使用额外overlap</strong></p>
+<p>首先，无论是哪种方法，chunk之间都一定会存在overlap，它们是为了补充以下内容：</p>
+<ul>
+<li><p>STFT的padding。除非STFT使用center=false，所有的STFT<strong>会在左、右侧添加padding</strong>（DCCRN自定义的STFT<u>只填充左边</u>），防止对首尾加窗时超出界限。对于第一个之后的chunk，我们希望这个padding由上一段音频替代，这样可以获得更稳定的首帧数据，而我们如果将上一chunk尾部的部分数据拼接到当前chunk，就可以实现。如果overlap的长度=这个stft的padding，那么每个chunk之间的STFT频谱边界就是完全连续的</p>
+<p>其实最好的做法就是使用center=false，这样甚至都不用overlap了，但这样在训练中就会麻烦一点点。</p>
+</li>
+<li><p>causal Conv的padding。前面我们提到过causal conv的实现也是通过padding，我们同样不希望除第一个chunk之外的chunk出现padding，这样每一个chunk在卷积层都会被视作是“第一个chunk”。因此对于<strong><u>每一个</u></strong>causal conv，我们都需要<strong>上一个chunk的最后一个时间帧的特征</strong>。</p>
+<p>举个例子，DCRNN由6层encoder和decoder组成，每层中都有一个causal conv，其会在输入特征第一个时间帧之前做一帧padding，因此<strong>对于第一层causal conv，我们需要上一个chunk对应的第一层输入的最后一帧来代替padding</strong>，卷积会将这层padding帧和第一个特征帧合为一帧，因此在第二层causal conv，我们就又需要上一个chunk的<strong>第二层输入</strong>的最后一帧，注意<strong><u>层与层之间的缓存是一一对应的</u></strong>。</p>
+</li>
+</ul>
+<p>​    通过如上分析，我们想实现conv层的缓存就有两种方法：</p>
+<ul>
+<li><p>维护每一层conv输入的最后一帧缓存供下一个chunk使用，这样就不需要用额外overlap了，这样效率最高，缺点就是每一层都要维护，稍微麻烦一点</p>
+</li>
+<li><p>加入额外的overlap，让STFT重合的时间帧完全覆盖causal conv的padding范围。对于第一层conv输入，其需要上一chunk的最后一帧，对于第二层，则需要上一chunk的<strong>原本倒数第二帧</strong>（因为倒一已经被上一层conv融合了），这样算下来，标准DCCRN则需要大概13帧STFT时间帧的额外overlap（大概就是100ms），<strong>转换到时域上，这段overlap并不算短</strong>，并且这就要求当前chunk要大于100ms，这会引入额外的延迟。优点就是这样就不用专门去维护conv内存了，比较简单暴力</p>
+<p><em>再额外提一嘴，LSTM的缓存是必须维护的，因为其包括了之前所有时间帧记忆</em></p>
+</li>
+</ul>
+<p><strong><u>根据上面两种方法，就可以得到两种流式数据处理的方法：</u></strong></p>
+<ul>
+<li><p>小chunk法，<strong>仅考虑STFT的overlap</strong>，这样我们每个chunk就可以设的很小（极端地，可以直接把每个时间帧都当做一个chunk，也就是说直接对每个窗长的时域数据做FFT），STFT的overlap长度大概需要12.5ms（400*0.5/16000），我们就可以把chunk定为100甚至50ms以内，可以明显降低延迟</p>
+<p><em>这样操作需要自定义一个STFT，因为padding需要自己替换。当使用torch的stft，center=false时，就不需要考虑overlap，直接拼接各chunk即可</em></p>
+</li>
+<li><p>大chunk法，通过大量overlap避免直接维护conv缓存，这样我们的overlap大概会来到100ms以上，因此chunk大小也会跟着变大，从而使延迟增加</p>
+</li>
+</ul>
+<p>这样看下来，小chunk法确实更好，如果我们有效chunk定为50ms，那除了第一个chunk，其他chunk实际长度则为50+12.5=62.5ms（或者说第一个chunk的12.5ms全为0padding），多出来的12.5ms会在转stft中消失，最终模型输出仍为50ms</p>
+
+      
+    </div>
+
+    
+    
+    
+      <footer class="post-footer">
+        <div class="post-eof"></div>
+      </footer>
+  </article>
+  
+  
+  
+
+      
+  
+  
+  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
     <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/06/23/MVDR/">
 
     <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
@@ -483,132 +673,6 @@ w=e^{-j2\pi f\tau}</script><p>因此对于DAS来说，若要对齐相位则需�
   
   
 
-      
-  
-  
-  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
-    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/06/05/MUSIC/">
-
-    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
-      <meta itemprop="image" content="/images/zoe.gif">
-      <meta itemprop="name" content="dhk">
-      <meta itemprop="description" content="记录一些学习日常">
-    </span>
-
-    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
-      <meta itemprop="name" content="小董的BLOG">
-    </span>
-      <header class="post-header">
-        <h2 class="post-title" itemprop="name headline">
-          
-            <a href="/2026/06/05/MUSIC/" class="post-title-link" itemprop="url">声源定位之MUSIC</a>
-        </h2>
-
-        <div class="post-meta">
-		  
-		  
-            <span class="post-meta-item">
-              <span class="post-meta-item-icon">
-                <i class="far fa-calendar"></i>
-              </span>
-              <span class="post-meta-item-text">发表于</span>
-
-              <time title="创建时间：2026-06-05 15:32:23" itemprop="dateCreated datePublished" datetime="2026-06-05T15:32:23+08:00">2026-06-05</time>
-            </span>
-              <span class="post-meta-item">
-                <span class="post-meta-item-icon">
-                  <i class="far fa-calendar-check"></i>
-                </span>
-                <span class="post-meta-item-text">更新于</span>
-                <time title="修改时间：2026-06-12 15:44:11" itemprop="dateModified" datetime="2026-06-12T15:44:11+08:00">2026-06-12</time>
-              </span>
-
-          
-
-        </div>
-      </header>
-
-    
-    
-    
-    <div class="post-body" itemprop="articleBody">
-
-      
-          <h1 id="协方差矩阵"><a href="#协方差矩阵" class="headerlink" title="协方差矩阵"></a>协方差矩阵</h1><p>协方差矩阵描述了各个麦克风接收信号之间的相关性和空间结构：</p>
-<script type="math/tex; mode=display">
-\mathbf{R}_{xx} = E[\mathbf{X}(t)\mathbf{X}^H(t)]=\begin{bmatrix} E[x_1 x_1^*] & E[x_1 x_2^*] & \dots \\ E[x_2 x_1^*] & E[x_2 x_2^*] & \dots \\ \vdots & \vdots & \ddots \end{bmatrix}</script><ul>
-<li>E：两个麦克风的数学期望，通过<u>多快拍取均值替代</u></li>
-<li>R是Hermitian矩阵，不是对称矩阵</li>
-<li>对角线：表示了该麦克风接收到的平均能量</li>
-<li>其他元素：两个麦克风接收信号的相关程度，数值越大越相关（分正负，不相关则接近0）</li>
-</ul>
-<h1 id="MUSIC（Multiple-Signal-Classification，多信号分类）"><a href="#MUSIC（Multiple-Signal-Classification，多信号分类）" class="headerlink" title="MUSIC（Multiple Signal Classification，多信号分类）"></a>MUSIC（Multiple Signal Classification，多信号分类）</h1><p>MUSIC<strong>算法是空间谱估计领域的里程碑式技术。与 GCC-PHAT 或 SRP-PHAT 等基于时延估计（TDOA）的波束形成技术不同，MUSIC 是一种基于</strong>特征空间分解（Subspace Decomposition）的高分辨率 DOA 估计算法。</p>
-<p>对于协方差矩阵，可以描述为：</p>
-<script type="math/tex; mode=display">
-\mathbf{R}_{xx} = E[\mathbf{X}(t)\mathbf{X}^H(t)] = \mathbf{A}(\theta) \mathbf{R}_{ss} \mathbf{A}^H(\theta) + \sigma^2 \mathbf{I}_M</script><p>σ ^2是噪声方差，I 是单位矩阵</p>
-<h2 id="特征值分解"><a href="#特征值分解" class="headerlink" title="特征值分解"></a>特征值分解</h2><p>MUSIC的核心就是对协方差矩阵进行特征值分解：</p>
-<script type="math/tex; mode=display">
-R=UΛU^H</script><p>对于特征值分解的理解，当一个特征值和特征向量表示为：</p>
-<script type="math/tex; mode=display">
-Ru_i=\lambda u_i</script><p>则代表当R作用于方向u时，不会改变方向，只会放大λ倍，因此在阵列信号中：</p>
-<ul>
-<li>特征向量表示方向</li>
-<li>特征值则表示该方向上的能量大小</li>
-</ul>
-<p>所以大特征值对应方向则为声源方向</p>
-<p>由于协方差矩阵为Hermitian矩阵，因此对于MxM的R，必定有M个特征值，<strong><u>且所有特征向量彼此正交</u></strong></p>
-<p>当得到M个特征值后，<strong>根据大小排序</strong>，将对应的特征向量划分为信号子空间和噪声子空间。（这个划分规则需要人为指定声源个数K）</p>
-<script type="math/tex; mode=display">
-\mathbf{U}_s = [\mathbf{u}_1, \mathbf{u}_2, \dots, \mathbf{u}_K]</script><script type="math/tex; mode=display">
-\mathbf{U}_n = [\mathbf{u}_{K+1}, \mathbf{u}_{K+2}, \dots, \mathbf{u}_M]</script><p>理想情况下，噪声特征值等于方差σ ^2</p>
-<h2 id="空间谱函数"><a href="#空间谱函数" class="headerlink" title="空间谱函数"></a>空间谱函数</h2><p>刚刚我们提到了两个重点：</p>
-<ul>
-<li>特征向量表示方向信息</li>
-<li>所有特征向量彼此正交</li>
-</ul>
-<p>因此，对于提取到的噪声子空间中的特征向量，理想情况存在：</p>
-<script type="math/tex; mode=display">
-\mathbf{a}^H(\theta_k)\mathbf{u}_i = 0,  i = K+1, \dots, M</script><p>a为声源方向导向矢量。</p>
-<p>这意味着，真实声源方向的导向向量在噪声子空间上的投影模长为 0：</p>
-<script type="math/tex; mode=display">
-\mathbf{a}^H(\theta_k) \mathbf{U}_n \mathbf{U}_n^H \mathbf{a}(\theta_k) = 0</script><p>在真实环境中，我们则希望该值最小，因此我们定义一个MUSIC空间谱函数：</p>
-<script type="math/tex; mode=display">
-P_{\text{MUSIC}}(\theta) = \frac{1}{\mathbf{a}^H(\theta) \mathbf{U}_n \mathbf{U}_n^H \mathbf{a}(\theta)}</script><p>通过对θ进行扫描，当空间谱出现极大值时，则说明扫描到了真实声源</p>
-<h1 id="代码实现"><a href="#代码实现" class="headerlink" title="代码实现"></a>代码实现</h1><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">class</span> <span class="title class_">MUSIC</span>():</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self,</span></span><br><span class="line"><span class="params">                 mic_struct,</span></span><br><span class="line"><span class="params">                 data,</span></span><br><span class="line"><span class="params">                 num_freqs,</span></span><br><span class="line"><span class="params">                 sampling_frequency=<span class="number">16000</span>,</span></span><br><span class="line"><span class="params">                 sound_speed=<span class="number">343</span></span>):</span><br><span class="line">        self.num_freqs = num_freqs</span><br><span class="line">        self.data = data</span><br><span class="line">        self.sampling_frequency = sampling_frequency</span><br><span class="line">        self.freqbin = np.fft.rfftfreq(self.num_freqs, d=<span class="number">1.0</span>/self.sampling_frequency)</span><br><span class="line">        self.angle_hop = <span class="number">1.0</span></span><br><span class="line"></span><br><span class="line">        self.sound_speed = sound_speed</span><br><span class="line">        self.mic_struct = mic_struct</span><br><span class="line">        self.Nchan = <span class="built_in">len</span>(self.mic_struct)</span><br><span class="line"></span><br><span class="line">        </span><br><span class="line">	<span class="comment">#各方向的阵列绝对时延（参考为0坐标点）</span></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">get_tdoa</span>(<span class="params">self, phi, theta</span>):</span><br><span class="line">        <span class="comment"># phi=0为+x，=180为-x</span></span><br><span class="line">        <span class="comment"># theta=0为+z =180为-z</span></span><br><span class="line"></span><br><span class="line">        a = np.array([  np.sin(theta) * np.cos(phi) ,</span><br><span class="line">                        np.sin(theta) * np.sin(phi),</span><br><span class="line">                        np.cos(theta)])</span><br><span class="line"></span><br><span class="line">        tdoa = -np.<span class="built_in">sum</span>(self.mic_struct * a[<span class="literal">None</span>, :], keepdims=<span class="literal">True</span>, axis=<span class="number">1</span>) / self.sound_speed</span><br><span class="line">        <span class="keyword">return</span> tdoa</span><br><span class="line">    </span><br><span class="line">    </span><br><span class="line">        <span class="keyword">def</span> <span class="title function_">my_music</span>(<span class="params">self,</span></span><br><span class="line"><span class="params">                    theta_range=<span class="literal">None</span>,</span></span><br><span class="line"><span class="params">                    phi_range=<span class="literal">None</span>,</span></span><br><span class="line"><span class="params">                    freq_range=<span class="literal">None</span>,</span></span><br><span class="line"><span class="params">                    n_sources=<span class="number">2</span></span></span><br><span class="line"><span class="params">                    </span>):</span><br><span class="line"></span><br><span class="line">        <span class="keyword">if</span> freq_range <span class="keyword">is</span> <span class="literal">None</span>:</span><br><span class="line">            freq_range = [<span class="number">1000</span>, <span class="number">2000</span>]</span><br><span class="line">        <span class="keyword">if</span> phi_range <span class="keyword">is</span> <span class="literal">None</span>:</span><br><span class="line">            phi_range = [<span class="number">30</span>, <span class="number">150</span>]</span><br><span class="line">        <span class="keyword">if</span> theta_range <span class="keyword">is</span> <span class="literal">None</span>:</span><br><span class="line">            theta_range = [<span class="number">30</span>, <span class="number">150</span>]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">        mask = (self.freqbin &gt;= freq_range[<span class="number">0</span>]) &amp; (self.freqbin &lt;= freq_range[<span class="number">1</span>])</span><br><span class="line">        data_valid = self.data[:,:,mask]</span><br><span class="line">        freqs = self.freqbin[mask]</span><br><span class="line"></span><br><span class="line">        theta_angles = np.arange(theta_range[<span class="number">0</span>], theta_range[<span class="number">1</span>] + <span class="number">1</span>, self.angle_hop)</span><br><span class="line">        phi_angles = np.arange(phi_range[<span class="number">0</span>], phi_range[<span class="number">1</span>] + <span class="number">1</span>, self.angle_hop)</span><br><span class="line">        thetaRads = np.deg2rad(theta_angles)</span><br><span class="line">        phiRads = np.deg2rad(phi_angles)</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">        doa_matrix = np.zeros((self.Nchan, <span class="built_in">len</span>(thetaRads), <span class="built_in">len</span>(phiRads)))</span><br><span class="line">        <span class="keyword">for</span> j, theta <span class="keyword">in</span> <span class="built_in">enumerate</span>(thetaRads):</span><br><span class="line">            <span class="keyword">for</span> i, phi <span class="keyword">in</span> <span class="built_in">enumerate</span>(phiRads):</span><br><span class="line">                doa_matrix[:, j, i] = self.get_tdoa(phi, theta)[:, <span class="number">0</span>]</span><br><span class="line"></span><br><span class="line">        <span class="comment">#展平计算更快        </span></span><br><span class="line">        doa_flat = doa_matrix.reshape(self.Nchan,-<span class="number">1</span>)</span><br><span class="line">        music_spectrum_flat = np.zeros(<span class="built_in">len</span>(theta_angles) *<span class="built_in">len</span>(phi_angles))</span><br><span class="line">        </span><br><span class="line">        <span class="comment">#每个频率分开计算后求和</span></span><br><span class="line">        <span class="keyword">for</span> f_idx, freq <span class="keyword">in</span> <span class="built_in">enumerate</span>(tqdm(freqs, desc=<span class="string">&quot;MUSICing&quot;</span>)):</span><br><span class="line">            X_f = data_valid[:,:, f_idx]    </span><br><span class="line">            cross = X_f.conj().T @ X_f <span class="comment">#协方差矩阵</span></span><br><span class="line">            eig_vals, eig_vecs = np.linalg.eigh(cross)	<span class="comment">#特征分解</span></span><br><span class="line">            Un = eig_vecs[:,:-n_sources]	<span class="comment">#噪声子空间</span></span><br><span class="line">            a = np.exp(-<span class="number">1j</span> * <span class="number">2</span> * np.pi * freq * doa_flat) <span class="comment">#导向矢量，因为tdoa返回的是时延值，所以需要取负</span></span><br><span class="line">            denominator = np.<span class="built_in">sum</span>(np.<span class="built_in">abs</span>(Un.conj().T @ a) ** <span class="number">2</span>, axis=<span class="number">0</span>) <span class="comment">#导向矢量在噪声空间的投影模长（多快拍在此求和）</span></span><br><span class="line">            denominator = np.maximum(denominator, <span class="number">1e-18</span>) <span class="comment">#防止分母为0</span></span><br><span class="line">            music_spectrum_flat += <span class="number">1.0</span> / denominator</span><br><span class="line"></span><br><span class="line">        music_map = music_spectrum_flat.reshape((<span class="built_in">len</span>(thetaRads), <span class="built_in">len</span>(phiRads)))</span><br></pre></td></tr></table></figure>
-<img src="/images/loading.png" data-original="/2026/06/05/MUSIC/music.png" class title="This is an image"> 
-<p>可以和上一章中的SRP-phat和DAS比较，可以发现：</p>
-<ul>
-<li>由于MUSIC是强基于方向正交得到的结果，因此其声学图像中<strong>基本不包含声源的功率信息</strong>，所以本来两个强度相差较大的声源在music图中获得了相同峰值。取而代之的就是<strong>弱声源方向清晰了很多</strong></li>
-<li>主瓣宽度小了很多</li>
-<li>两个声源方向均与上一章存在一点差异，目前不知道原因</li>
-</ul>
-<h1 id="优缺点"><a href="#优缺点" class="headerlink" title="优缺点"></a>优缺点</h1><p>优点：</p>
-<ul>
-<li><strong>超高分辨率</strong>：这是 MUSIC 的核心优势。只要快拍数足够且信噪比适中，它可以突破瑞利极限，分辨出角度差极小的两个声源。</li>
-<li><strong>抗噪性能强</strong>：由于将噪声剥离到了独立的子空间中，其算法本身对各向同性的高斯白噪声具有很强的容忍度。</li>
-</ul>
-<p>缺点：</p>
-<ul>
-<li><strong>对相干声源极为敏感</strong>：当在强混响环境中，会导致信号子空间维度丢失，<strong>部分声源特征向量混入噪声子空间</strong>，导致漏检和偏移</li>
-<li><strong>必须已知声源个数：</strong>必须确认声源个数才能准确划分子空间，不然也会导致声源特征向量混入噪声子空间</li>
-<li>依赖阵元数量：由算法可知，噪声子空间维度是由阵元数量决定的，阵元越多，声源估计越准，并且阵元数量必须至少大于声源数量</li>
-</ul>
-<h1 id="总结"><a href="#总结" class="headerlink" title="总结"></a>总结</h1><p>MUSIC的核心就是对接收信号协方差矩阵<strong><u>进行特征值分解，得到噪声子空间</u></strong>，然后通过导向矢量扫描，寻找投影零点，也就是空间谱极值点。利用的<u>最核心原理是Hermitian矩阵的特征向量必定互相正交</u></p>
-
-      
-    </div>
-
-    
-    
-    
-      <footer class="post-footer">
-        <div class="post-eof"></div>
-      </footer>
-  </article>
-  
-  
-  
-
   
   <nav class="pagination">
     <a class="extend prev" rel="prev" href="/"><i class="fa fa-angle-left" aria-label="上一页"></i></a><a class="page-number" href="/">1</a><span class="page-number current">2</span><a class="page-number" href="/page/3/">3</a><span class="space">&hellip;</span><a class="page-number" href="/page/25/">25</a><a class="extend next" rel="next" href="/page/3/"><i class="fa fa-angle-right" aria-label="下一页"></i></a>
@@ -678,7 +742,7 @@ P_{\text{MUSIC}}(\theta) = \frac{1}{\mathbf{a}^H(\theta) \mathbf{U}_n \mathbf{U}
       <div class="site-state-item site-state-posts">
           <a href="/archives/">
         
-          <span class="site-state-item-count">74</span>
+          <span class="site-state-item-count">75</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
