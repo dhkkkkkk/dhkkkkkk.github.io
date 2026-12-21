@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=2">
+<meta name="theme-color" content="#222">
+<meta name="generator" content="Hexo 6.2.0">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+<link rel="stylesheet" href="/xxw/font-awesome/css/all.min.css">
+  <link rel="stylesheet" href="/xxw/pace/pace-theme-minimal.min.css">
+  <script src="/xxw/pace/pace.min.js"></script>
+
+<script id="hexo-configurations">
+    var NexT = window.NexT || {};
+    var CONFIG = {"hostname":"dhkkkkkk.github.io","root":"/","scheme":"Gemini","version":"7.8.0","exturl":false,"sidebar":{"position":"left","display":"post","padding":18,"offset":12,"onmobile":false},"copycode":{"enable":false,"show_result":false,"style":null},"back2top":{"enable":true,"sidebar":false,"scrollpercent":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"fancybox":false,"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"algolia":{"hits":{"per_page":10},"labels":{"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}},"localsearch":{"enable":true,"trigger":"auto","top_n_per_article":1,"unescape":false,"preload":false},"motion":{"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"path":"search.xml"};
+  </script>
+
+  <meta name="description" content="FIR有限冲激响应，核心：用当前输入和若干个“过去输入”的加权和，得到当前输出 3-tap（2阶）经典形式：  y[n]&#x3D;b_0x[n]+b_1x[n-1]+b_2x[n-2]其中b为滤波器系数 为什么是有限冲击拿上式举例，假如输入一个单位冲激(x[0]&#x3D;1,x[n]&#x3D;0)，那么就有：  y[0]&#x3D;b_0\\y[1]&#x3D;b_1\\y[2]&#x3D;b_2\\y[3]&#x3D;0因此，输入一个冲激后，系统只相应有限的">
+<meta property="og:type" content="article">
+<meta property="og:title" content="滤波器复习">
+<meta property="og:url" content="https://dhkkkkkk.github.io/2026/09/29/filter/index.html">
+<meta property="og:site_name" content="小董的BLOG">
+<meta property="og:description" content="FIR有限冲激响应，核心：用当前输入和若干个“过去输入”的加权和，得到当前输出 3-tap（2阶）经典形式：  y[n]&#x3D;b_0x[n]+b_1x[n-1]+b_2x[n-2]其中b为滤波器系数 为什么是有限冲击拿上式举例，假如输入一个单位冲激(x[0]&#x3D;1,x[n]&#x3D;0)，那么就有：  y[0]&#x3D;b_0\\y[1]&#x3D;b_1\\y[2]&#x3D;b_2\\y[3]&#x3D;0因此，输入一个冲激后，系统只相应有限的">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-09-29T02:16:37.000Z">
+<meta property="article:modified_time" content="2026-10-16T09:27:49.616Z">
+<meta property="article:author" content="dhk">
+<meta property="article:tag" content="杂项">
+<meta name="twitter:card" content="summary">
+
+<link rel="canonical" href="https://dhkkkkkk.github.io/2026/09/29/filter/">
+
+
+<script id="page-configurations">
+  // https://hexo.io/docs/variables.html
+  CONFIG.page = {
+    sidebar: "",
+    isHome : false,
+    isPost : true,
+    lang   : 'zh-CN'
+  };
+</script>
+<link rel="stylesheet" href="//cdn.jsdelivr.net/gh/theme-next/theme-next-needmoreshare2@1/needsharebutton.min.css"><style>
+#needsharebutton-postbottom {
+  cursor: pointer;
+  height: 26px;
+  margin-top: 10px;
+  position: relative;
+}
+#needsharebutton-postbottom .btn {
+  border: 1px solid $btn-default-border-color;
+  border-radius: 3px;
+  display: initial;
+  padding: 1px 4px;
+}
+</style>
+  <title>滤波器复习 | 小董的BLOG</title>
+  
+
+
+
+
+
+
+  <noscript>
+  <style>
+  .use-motion .brand,
+  .use-motion .menu-item,
+  .sidebar-inner,
+  .use-motion .post-block,
+  .use-motion .pagination,
+  .use-motion .comments,
+  .use-motion .post-header,
+  .use-motion .post-body,
+  .use-motion .collection-header { opacity: initial; }
+
+  .use-motion .site-title,
+  .use-motion .site-subtitle {
+    opacity: initial;
+    top: initial;
+  }
+
+  .use-motion .logo-line-before i { left: initial; }
+  .use-motion .logo-line-after i { right: initial; }
+  </style>
+</noscript>
+
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+<!-- hexo injector head_end end --></head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+  <div class="container use-motion">
+    <div class="headband"></div>
+
+    <header class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏">
+      <span class="toggle-line toggle-line-first"></span>
+      <span class="toggle-line toggle-line-middle"></span>
+      <span class="toggle-line toggle-line-last"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <span class="logo-line-before"><i></i></span>
+      <h1 class="site-title">小董的BLOG</h1>
+      <span class="logo-line-after"><i></i></span>
+    </a>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+
+<nav class="site-nav">
+  <ul id="menu" class="main-menu menu">
+        <li class="menu-item menu-item-home">
+
+    <a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a>
+
+  </li>
+        <li class="menu-item menu-item-目录">
+
+    <a href="/tags/" rel="section"><i class="fa fa-tag fa-fw"></i>目录</a>
+
+  </li>
+        <li class="menu-item menu-item-archives">
+
+    <a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a>
+
+  </li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+        <div class="search-header">
+  <span class="search-icon">
+    <i class="fa fa-search"></i>
+  </span>
+  <div class="search-input-container">
+    <input autocomplete="off" autocapitalize="off"
+           placeholder="搜索..." spellcheck="false"
+           type="search" class="search-input">
+  </div>
+  <span class="popup-btn-close">
+    <i class="fa fa-times-circle"></i>
+  </span>
+</div>
+<div id="search-result">
+  <div id="no-result">
+    <i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>
+  </div>
+</div>
+
+    </div>
+  </div>
+
+</div>
+    </header>
+
+    
+  <div class="back-to-top">
+    <i class="fa fa-arrow-up"></i>
+    <span>0%</span>
+  </div>
+
+
+    <main class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          
+
+          <div class="content post posts-expand">
+            
+
+    
+  
+  
+  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/09/29/filter/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/zoe.gif">
+      <meta itemprop="name" content="dhk">
+      <meta itemprop="description" content="记录一些学习日常">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="小董的BLOG">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          滤波器复习
+        </h1>
+
+        <div class="post-meta">
+		  
+		  
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-calendar"></i>
+              </span>
+              <span class="post-meta-item-text">发表于</span>
+
+              <time title="创建时间：2026-09-29 10:16:37" itemprop="dateCreated datePublished" datetime="2026-09-29T10:16:37+08:00">2026-09-29</time>
+            </span>
+              <span class="post-meta-item">
+                <span class="post-meta-item-icon">
+                  <i class="far fa-calendar-check"></i>
+                </span>
+                <span class="post-meta-item-text">更新于</span>
+                <time title="修改时间：2026-10-16 17:27:49" itemprop="dateModified" datetime="2026-10-16T17:27:49+08:00">2026-10-16</time>
+              </span>
+
+          
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+      
+        <h1 id="FIR"><a href="#FIR" class="headerlink" title="FIR"></a>FIR</h1><p>有限冲激响应，核心：<strong>用当前输入和若干个“过去输入”的加权和，得到当前输出</strong></p>
+<p>3-tap（<strong>2阶</strong>）经典形式：</p>
+<script type="math/tex; mode=display">
+y[n]=b_0x[n]+b_1x[n-1]+b_2x[n-2]</script><p>其中b为滤波器系数</p>
+<h2 id="为什么是有限冲击"><a href="#为什么是有限冲击" class="headerlink" title="为什么是有限冲击"></a>为什么是有限冲击</h2><p>拿上式举例，假如输入一个单位冲激(x[0]=1,x[n]=0)，那么就有：</p>
+<script type="math/tex; mode=display">
+y[0]=b_0\\y[1]=b_1\\y[2]=b_2\\y[3]=0</script><p>因此，输入一个冲激后，系统只相应有限的时间，然后就会归零</p>
+<h2 id="FIR本质"><a href="#FIR本质" class="headerlink" title="FIR本质"></a>FIR本质</h2><p>其实由公式我们就可以看出，FIR本质就是一个<strong>非常标准的离散卷积</strong>，也就是输入信号和一个<u>有限长度滤波器冲击响应</u>进行卷积（卷积核就是[b0,b1,b2]，也就是FIR的冲激响应）</p>
+<h2 id="FIR如何实现滤波"><a href="#FIR如何实现滤波" class="headerlink" title="FIR如何实现滤波"></a>FIR如何实现滤波</h2><p>刚刚我们已经提到，FIR本质是在时域卷积，那由傅里叶变换的性质，在频域上，就变成信号和<strong>FIR频率响应</strong>的乘积，而FIR的频率响应则可以对其冲激响应做DTFT离散时间傅里叶变换（或者DFT也行，只是DTFT便于理解）：</p>
+<script type="math/tex; mode=display">
+h[n]=b_n</script><script type="math/tex; mode=display">
+H(e^{j\omega})=\sum^2_{n=0}b_ne^{-j\omega n}=b_0+b_1e^{-j\omega}+b_2e^{-j2\omega}</script><p>因此，时域上的<strong><u>一组</u></strong>滤波器系数在频域上就变为了<strong><u>一个</u></strong>频率响应</p>
+<p>因此，我们<strong><u>通过设计阶数和滤波器系数，就可以实现各类滤波器，其本质就是在控制FIR的频率响应</u></strong></p>
+<p>例如，如果我们想实现低通，就设置一个[0.3,0.3,0.3]，这样我们输入中如果有[1,1,10]，其中存在一个快速变化（高频）情况，最终我们经过滤波器后其就会变得平滑；而如果想实现高通，就设置一个[1,-1]，这样对于低频输入[1,1,1]，其就会被完全抵消，而高频变化得以保留</p>
+<h2 id="FIR的优点：严格线性相位"><a href="#FIR的优点：严格线性相位" class="headerlink" title="FIR的优点：严格线性相位"></a>FIR的优点：严格线性相位</h2><p>如果FIR系数满足h[n]=h[M-n]，即对称，那么在经过FIR滤波后，信号所有频率发生的延迟<strong>时间</strong>都相等（波形整体延迟），表现在相位变化上就是线性变化（波形形状不变），也就是说频率之间的相对关系不会发生变化</p>
+<p>另一个优点就是FIR没有反馈，因此其天然稳定（极点位置主要在原点）</p>
+<h2 id="FIR的代价"><a href="#FIR的代价" class="headerlink" title="FIR的代价"></a>FIR的代价</h2><ul>
+<li><p>如果想获得陡峭的过度带，就需要大量增加阶数</p>
+</li>
+<li><p>虽然不会引起波形失真，但如果阶数过大就会带来明显的群延迟</p>
+<script type="math/tex; mode=display">
+\tau = \frac M {2} \div SampleRate</script></li>
+</ul>
+<h2 id="如何得到滤波器系数"><a href="#如何得到滤波器系数" class="headerlink" title="如何得到滤波器系数"></a>如何得到滤波器系数</h2><p>本质就是让我们FIR的频率响应逼近期望响应，所以其是一个优化问题，可以通过最小二乘法等方法求解</p>
+<h1 id="IIR"><a href="#IIR" class="headerlink" title="IIR"></a>IIR</h1><p>无限冲激响应，核心就是在FIR的基础上，同时利用<strong>过去的输出和输入</strong></p>
+<p>经典IIR一阶可表述为：</p>
+<script type="math/tex; mode=display">
+y[n]=x[n]+0.9y[n-1]</script><p>由公式就可以看出，如果出现过输入，那么输出就永远不不可能为0，因此是无限冲激响应</p>
+<h2 id="IIR的系统函数"><a href="#IIR的系统函数" class="headerlink" title="IIR的系统函数"></a>IIR的系统函数</h2><p>假设</p>
+<script type="math/tex; mode=display">
+y[n]=b_0x[n]+b_1x[n-1]-a_1y[n-1]</script><p>那么系统函数在进行Z变换后可以表示为：</p>
+<script type="math/tex; mode=display">
+H(z)=\frac {Y(z)} {X(z)}=\frac {b_0+b_1z^{-1}}{1+a_1z^{-1}}</script><p>对于FIR，其只包含分子部分</p>
+<p>因此，IIR相比于FIR的通过零点塑造频率响应，IIR是通过零点+极点的方式共同塑造频率响应</p>
+<p>由于存在极点，因此当极点在单位圆内部时，系统稳定，响应为衰减；但是当超过单位圆时，响应就会越来越大，系统不稳定</p>
+<h2 id="IIR的好处"><a href="#IIR的好处" class="headerlink" title="IIR的好处"></a>IIR的好处</h2><p>当IIR的极点对应角度刚好对应某个频段的角频率时，此时就会产生明显共振，因此IIR可以利用极点把频率响应在某些位置“拉得很陡”，<strong>通常可以用远低于 FIR 的阶数实现。</strong></p>
+<h1 id="关于零点与极点"><a href="#关于零点与极点" class="headerlink" title="关于零点与极点"></a>关于零点与极点</h1><p>一个数字滤波器的传递函数通常可以写成：</p>
+<script type="math/tex; mode=display">
+H(z)=K\frac{∏(z-z_i)}{∏(z-p_k)}</script><p>其中，z_i就是零点，p_k就是极点，它们的值由滤波器系数决定，数量由滤波器阶数决定</p>
+<p>对于实际的数字信号，可以表示为：</p>
+<script type="math/tex; mode=display">
+z=e^{j\omega}</script><p>也就是说，我们的传递函数就可以看作是<strong><u>在z平面单位圆上观察滤波器的响应</u></strong>（变量是信号的角频率ω）</p>
+<p>同时，由传递函数可以看出，<strong>零点主要负责“消去哪些频率成分”，而极点更多是“增强哪些成分”</strong></p>
+<p>而对于极点来说，当p_k出现在单位圆上时（输入z就是在单位圆上的），理论上就会产生无限大的响应，导致系统的不稳定，这也是IIR存在不稳定性的原因，因此实际我们要求|p|&lt;1,或是接近1来获得很强的频率选择性</p>
+<h2 id="简单的低通和高通"><a href="#简单的低通和高通" class="headerlink" title="简单的低通和高通"></a>简单的低通和高通</h2><p>用FIR举例，如果我们的传递函数：</p>
+<script type="math/tex; mode=display">
+H(z)=1+z^{-1}=\frac {z+1}z</script><p>对于DC，ω=0，z=1，通过；对于<strong><u>Nyquist频率，ω=π，z=-1</u></strong>，H(z)=0，即一个理论上的简单低通就完成了，如果是高通，把+换成-即可</p>
+<p>一个低通滤波的传递函数响应大概可以表示为：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">通带          过渡带          阻带</span><br><span class="line"></span><br><span class="line">|H|</span><br><span class="line">1 ────────────────╲</span><br><span class="line">                   ╲</span><br><span class="line">                    ╲</span><br><span class="line">                     ╲──────────</span><br><span class="line">0 ───────────────────────────────→ f</span><br><span class="line">                  fc</span><br></pre></td></tr></table></figure>
+<p>其中，<strong>fc就是截止频率，一般定义为|H(f_c)|^2=1/2处，也就是-3 dB处</strong></p>
+<p>但如果我们仅使用上述的一阶FIR，其就是一个从DC到Nyquist的缓慢下降过程，当我们逐渐提升FIR阶数，就可以通过更多的滤波器系数让通带更平滑，过渡带更窄；例如我们上述一阶FIR只能实现H(1)=2，而通过更多阶数FIR，我们就可以实现H(0.9),H(0.8)….≈2，同时，在我们的<u>阻带也可以制造更多的零响应</u></p>
+<p>说完简单的FIR，我们再来研究一下IIR，假设一个IIR低通：</p>
+<script type="math/tex; mode=display">
+h(z)=\frac 1 {1-az^{-1}}</script><p>那么极点就在z=a，但实际上我们的z是在单位圆上的，因此a&lt;0，此系统就是稳定的，且在z=1（DC）附近会出现大增益，在高频区增益相对会很小</p>
+<p>总结一下，大概可以简单理解为：</p>
+<div class="table-container">
+<table>
+<thead>
+<tr>
+<th>滤波器</th>
+<th>主要零点位置</th>
+<th>极点位置</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>低通</td>
+<td>z=−1附近</td>
+<td>z=1附近</td>
+<td>保低频</td>
+</tr>
+<tr>
+<td>高通</td>
+<td>z=1附近</td>
+<td>z=−1附近</td>
+<td>保高频</td>
+</tr>
+<tr>
+<td>带通</td>
+<td>两端附近</td>
+<td>目标频率附近</td>
+<td>保中间</td>
+</tr>
+<tr>
+<td>带阻</td>
+<td>目标频率附近</td>
+<td>其他频率</td>
+<td>抑制中间</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong><u>也就是零点在哪就抑制哪，极点在哪就增强哪</u></strong></p>
+<h1 id="自适应滤波器"><a href="#自适应滤波器" class="headerlink" title="自适应滤波器"></a>自适应滤波器</h1><p>普通滤波器的参数是提前设计好的，而自适应滤波器会根据输入信号和误差信号，在运行过程中不断调整自己的滤波器系数。</p>
+<p>固定滤波器可能只适合某一种噪声滤波，而自适应滤波可以根据环境随时变换</p>
+<p>在自适应滤波器中，除了输入输出信号x[n]和y[n]，还有一个误差信号e[n]:</p>
+<script type="math/tex; mode=display">
+e[n]=d[n]-y[n]</script><p>其中，d[n]为期望信号</p>
+<p>而自适应滤波器的核心思想就是最小化误差e[n]，也就是通过某些代价函数实现一个优化问题</p>
+<h2 id="LMS最小均方算法"><a href="#LMS最小均方算法" class="headerlink" title="LMS最小均方算法"></a>LMS最小均方算法</h2><p>LMS是最经典的自适应算法，核心思想是：<strong>根据当前误差，沿着让误差变小的方向调整滤波器系数</strong>，其代价函数可以表示为：</p>
+<script type="math/tex; mode=display">
+J[n]=\frac 1 2 e^2[n]</script><p>而e[n]可以表示为：</p>
+<script type="math/tex; mode=display">
+e[n]=d[n]-w^Tx[n]</script><p>因此对代价函数对w求偏导可得<code>-e[n]x[n]</code></p>
+<p>而w的更新公式最终可以表示为：</p>
+<script type="math/tex; mode=display">
+w[n+1]=w[n]-μ\frac{∂J}{∂w}=w[n]+μe[n]x[n]</script><p>有没有发现，这和我们神经网络的权重更新很像，因此<strong><u>LMS的本质其实也是：随机梯度下降+FIR滤波</u></strong>，其中步长μ其实和学习率的作用是一致的</p>
+<p><em>另外说句题外话，LMS既然时基于FIR的，那其滤波表现形式其实和波束形成形式相同，那区别是什么呢，主要就在于LMS是一个迭代优化型的滤波，而MVDR是基于统计量优化的空间自适应滤波，机制不同</em></p>
+<h2 id="使用场景"><a href="#使用场景" class="headerlink" title="使用场景"></a>使用场景</h2><p>我们可以看到，在自适应滤波中，我们需要一个d[n]作为参考的期望信号，而在真实去噪场景中，我们通常无法获得干净语音作为期望，因此自适应滤波更多的是用在估计噪声中，也就是将环境中采集到的噪声作为d[n]，估计出环境噪声然后再<strong>进行ANC之类的抵消，或是在回声消除中直接使用x[n]作为回声参考来单独预测回声</strong></p>
+
+    </div>
+
+    
+    
+    <div class="post-widgets">
+      <div id="needsharebutton-postbottom">
+        <span class="btn">
+          <i class="fa fa-share-alt" aria-hidden="true"></i>
+        </span>
+      </div>
+    </div>
+
+      <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/%E6%9D%82%E9%A1%B9/" rel="tag"><i class="fa fa-tag"></i># 杂项</a>
+          </div>
+
+        
+
+
+        
+    <div class="post-nav">
+      <div class="post-nav-item">
+    <a href="/2026/09/10/%E9%87%8F%E5%8C%96%E5%AD%A6%E4%B9%A0/" rel="prev" title="量化学习">
+      <i class="fa fa-chevron-left"></i> 量化学习
+    </a></div>
+      <div class="post-nav-item">
+    <a href="/2026/11/03/MIL/" rel="next" title="多实例学习与ABMIL">
+      多实例学习与ABMIL <i class="fa fa-chevron-right"></i>
+    </a></div>
+    </div>
+      </footer>
+    
+  </article>
+  
+  
+  
+
+
+
+          </div>
+          
+
+<script>
+  window.addEventListener('tabs:register', () => {
+    let { activeClass } = CONFIG.comments;
+    if (CONFIG.comments.storage) {
+      activeClass = localStorage.getItem('comments_active') || activeClass;
+    }
+    if (activeClass) {
+      let activeTab = document.querySelector(`a[href="#comment-${activeClass}"]`);
+      if (activeTab) {
+        activeTab.click();
+      }
+    }
+  });
+  if (CONFIG.comments.storage) {
+    window.addEventListener('tabs:click', event => {
+      if (!event.target.matches('.tabs-comment .tab-content .tab-pane')) return;
+      let commentClass = event.target.classList[1];
+      localStorage.setItem('comments_active', commentClass);
+    });
+  }
+</script>
+
+        </div>
+          
+  
+  <div class="toggle sidebar-toggle">
+    <span class="toggle-line toggle-line-first"></span>
+    <span class="toggle-line toggle-line-middle"></span>
+    <span class="toggle-line toggle-line-last"></span>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sidebar-inner">
+
+      <ul class="sidebar-nav motion-element">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <!--noindex-->
+      <div class="post-toc-wrap sidebar-panel">
+          <div class="post-toc motion-element"><ol class="nav"><li class="nav-item nav-level-1"><a class="nav-link" href="#FIR"><span class="nav-number">1.</span> <span class="nav-text">FIR</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E6%98%AF%E6%9C%89%E9%99%90%E5%86%B2%E5%87%BB"><span class="nav-number">1.1.</span> <span class="nav-text">为什么是有限冲击</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#FIR%E6%9C%AC%E8%B4%A8"><span class="nav-number">1.2.</span> <span class="nav-text">FIR本质</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#FIR%E5%A6%82%E4%BD%95%E5%AE%9E%E7%8E%B0%E6%BB%A4%E6%B3%A2"><span class="nav-number">1.3.</span> <span class="nav-text">FIR如何实现滤波</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#FIR%E7%9A%84%E4%BC%98%E7%82%B9%EF%BC%9A%E4%B8%A5%E6%A0%BC%E7%BA%BF%E6%80%A7%E7%9B%B8%E4%BD%8D"><span class="nav-number">1.4.</span> <span class="nav-text">FIR的优点：严格线性相位</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#FIR%E7%9A%84%E4%BB%A3%E4%BB%B7"><span class="nav-number">1.5.</span> <span class="nav-text">FIR的代价</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%A6%82%E4%BD%95%E5%BE%97%E5%88%B0%E6%BB%A4%E6%B3%A2%E5%99%A8%E7%B3%BB%E6%95%B0"><span class="nav-number">1.6.</span> <span class="nav-text">如何得到滤波器系数</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#IIR"><span class="nav-number">2.</span> <span class="nav-text">IIR</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#IIR%E7%9A%84%E7%B3%BB%E7%BB%9F%E5%87%BD%E6%95%B0"><span class="nav-number">2.1.</span> <span class="nav-text">IIR的系统函数</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#IIR%E7%9A%84%E5%A5%BD%E5%A4%84"><span class="nav-number">2.2.</span> <span class="nav-text">IIR的好处</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%85%B3%E4%BA%8E%E9%9B%B6%E7%82%B9%E4%B8%8E%E6%9E%81%E7%82%B9"><span class="nav-number">3.</span> <span class="nav-text">关于零点与极点</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%AE%80%E5%8D%95%E7%9A%84%E4%BD%8E%E9%80%9A%E5%92%8C%E9%AB%98%E9%80%9A"><span class="nav-number">3.1.</span> <span class="nav-text">简单的低通和高通</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E8%87%AA%E9%80%82%E5%BA%94%E6%BB%A4%E6%B3%A2%E5%99%A8"><span class="nav-number">4.</span> <span class="nav-text">自适应滤波器</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#LMS%E6%9C%80%E5%B0%8F%E5%9D%87%E6%96%B9%E7%AE%97%E6%B3%95"><span class="nav-number">4.1.</span> <span class="nav-text">LMS最小均方算法</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BD%BF%E7%94%A8%E5%9C%BA%E6%99%AF"><span class="nav-number">4.2.</span> <span class="nav-text">使用场景</span></a></li></ol></li></ol></div>
+      </div>
+      <!--/noindex-->
+
+      <div class="site-overview-wrap sidebar-panel">
+        <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="dhk"
+      src="/images/zoe.gif">
+  <p class="site-author-name" itemprop="name">dhk</p>
+  <div class="site-description" itemprop="description">记录一些学习日常</div>
+</div>
+<div class="site-state-wrap motion-element">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+          <a href="/archives/">
+        
+          <span class="site-state-item-count">77</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-tags">
+            <a href="/tags/">
+        <span class="site-state-item-count">12</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author motion-element">
+      <span class="links-of-author-item">
+        <a href="https://github.com/dhkkkkkk" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;dhkkkkkk" rel="noopener" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="/1154012965@qq.com" title="QQ email → 1154012965@qq.com"><i class="fa fa-envelope fa-fw"></i>QQ email</a>
+      </span>
+  </div>
+
+
+
+      </div>
+
+    </div>
+  </aside>
+  <div id="sidebar-dimmer"> </div>
+
+
+
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        
+
+        
+
+<div class="copyright">
+  
+  &copy; 
+  <span itemprop="copyrightYear">2026</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span class="author" itemprop="copyrightHolder">dhk</span>
+</div>
+  <div class="powered-by">由 <a href="https://hexo.io/" class="theme-link" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.org/" class="theme-link" rel="noopener" target="_blank">NexT.Gemini</a> 强力驱动
+  </div>
+
+        
+
+
+
+
+
+
+
+
+      </div>
+    </footer>
+  </div>
+
+  
+  <script src="/xxw/anime.min.js"></script>
+  <script src="/xxw/velocity/velocity.min.js"></script>
+  <script src="/xxw/velocity/velocity.ui.min.js"></script>
+
+<script src="/js/utils.js"></script>
+
+<script src="/js/motion.js"></script>
+
+
+<script src="/js/schemes/pisces.js"></script>
+
+
+<script src="/js/next-boot.js"></script>
+
+
+
+
+  
+
+
+
+
+  
+<script src="/js/local-search.js"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  
+      
+
+<script>
+  if (typeof MathJax === 'undefined') {
+    window.MathJax = {
+      loader: {
+        source: {
+          '[tex]/amsCd': '[tex]/amscd',
+          '[tex]/AMScd': '[tex]/amscd'
+        }
+      },
+      tex: {
+        inlineMath: {'[+]': [['$', '$']]},
+        tags: 'ams'
+      },
+      options: {
+        renderActions: {
+          findScript: [10, doc => {
+            document.querySelectorAll('script[type^="math/tex"]').forEach(node => {
+              const display = !!node.type.match(/; *mode=display/);
+              const math = new doc.options.MathItem(node.textContent, doc.inputJax[0], display);
+              const text = document.createTextNode('');
+              node.parentNode.replaceChild(text, node);
+              math.start = {node: text, delim: '', n: 0};
+              math.end = {node: text, delim: '', n: 0};
+              doc.math.push(math);
+            });
+          }, '', false],
+          insertedScript: [200, () => {
+            document.querySelectorAll('mjx-container').forEach(node => {
+              let target = node.parentNode;
+              if (target.nodeName.toLowerCase() === 'li') {
+                target.parentNode.classList.add('has-jax');
+              }
+            });
+          }, '', false]
+        }
+      }
+    };
+    (function () {
+      var script = document.createElement('script');
+      script.src = '//cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js';
+      script.defer = true;
+      document.head.appendChild(script);
+    })();
+  } else {
+    MathJax.startup.document.state(0);
+    MathJax.texReset();
+    MathJax.typeset();
+  }
+</script>
+
+    
+
+  
+
+  <script src="//cdn.jsdelivr.net/gh/theme-next/theme-next-needmoreshare2@1/needsharebutton.min.js"></script>
+  <script>
+      pbOptions = {};
+        pbOptions.iconStyle = "box";
+        pbOptions.boxForm = "horizontal";
+        pbOptions.position = "bottomCenter";
+        pbOptions.networks = "Wechat,QQZone,Weibo,Douban,Twitter,Facebook";
+      new needShareButton('#needsharebutton-postbottom', pbOptions);
+  </script>
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","tagMode":false,"log":false,"model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"right","width":150,"height":300},"mobile":{"show":true}});</script><script>
+            window.imageLazyLoadSetting = {
+                isSPA: false,
+                preloadRatio: 1,
+                processImages: null,
+            };
+        </script><script>window.addEventListener("load",function(){var t=/\.(gif|jpg|jpeg|tiff|png)$/i,r=/^data:image\/[a-z]+;base64,/;Array.prototype.slice.call(document.querySelectorAll("img[data-original]")).forEach(function(a){var e=a.parentNode;"A"===e.tagName&&(e.href.match(t)||e.href.match(r))&&(e.href=a.dataset.original)})});</script><script>!function(n){n.imageLazyLoadSetting.processImages=o;var e=n.imageLazyLoadSetting.isSPA,i=n.imageLazyLoadSetting.preloadRatio||1,r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]"));function o(){e&&(r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]")));for(var t,a=0;a<r.length;a++)0<=(t=(t=r[a]).getBoundingClientRect()).bottom&&0<=t.left&&t.top<=(n.innerHeight*i||document.documentElement.clientHeight*i)&&function(){var t,e,n,i,o=r[a];t=o,e=function(){r=r.filter(function(t){return o!==t})},n=new Image,i=t.getAttribute("data-original"),n.onload=function(){t.src=i,e&&e()},t.src!==i&&(n.src=i)}()}o(),n.addEventListener("scroll",function(){var t,e;t=o,e=n,clearTimeout(t.tId),t.tId=setTimeout(function(){t.call(e)},500)})}(this);</script></body>
+</html>

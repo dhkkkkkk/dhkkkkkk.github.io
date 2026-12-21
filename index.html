@@ -278,7 +278,7 @@
   
   
   <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
-    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/09/10/%E9%87%8F%E5%8C%96%E5%AD%A6%E4%B9%A0/">
+    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/11/03/MIL/">
 
     <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
       <meta itemprop="image" content="/images/zoe.gif">
@@ -292,7 +292,7 @@
       <header class="post-header">
         <h2 class="post-title" itemprop="name headline">
           
-            <a href="/2026/09/10/%E9%87%8F%E5%8C%96%E5%AD%A6%E4%B9%A0/" class="post-title-link" itemprop="url">量化学习</a>
+            <a href="/2026/11/03/MIL/" class="post-title-link" itemprop="url">多实例学习与ABMIL</a>
         </h2>
 
         <div class="post-meta">
@@ -304,14 +304,14 @@
               </span>
               <span class="post-meta-item-text">发表于</span>
 
-              <time title="创建时间：2026-09-10 11:05:15" itemprop="dateCreated datePublished" datetime="2026-09-10T11:05:15+08:00">2026-09-10</time>
+              <time title="创建时间：2026-11-03 15:45:03" itemprop="dateCreated datePublished" datetime="2026-11-03T15:45:03+08:00">2026-11-03</time>
             </span>
               <span class="post-meta-item">
                 <span class="post-meta-item-icon">
                   <i class="far fa-calendar-check"></i>
                 </span>
                 <span class="post-meta-item-text">更新于</span>
-                <time title="修改时间：2026-09-11 18:29:56" itemprop="dateModified" datetime="2026-09-11T18:29:56+08:00">2026-09-11</time>
+                <time title="修改时间：2026-11-13 17:11:36" itemprop="dateModified" datetime="2026-11-13T17:11:36+08:00">2026-11-13</time>
               </span>
 
           
@@ -325,90 +325,56 @@
     <div class="post-body" itemprop="articleBody">
 
       
-          <p>开个新坑速通一下量化，目标最终实现完善的DCCRN量化</p>
-<p>由于DCCRN实现较为复杂，我们先从简单的ResNet入手</p>
-<h1 id="量化对象与原理"><a href="#量化对象与原理" class="headerlink" title="量化对象与原理"></a>量化对象与原理</h1><p>在对一个模型进行量化前，我们肯定首先需要理清模型本身的结构、流程和涉及组件，并<strong>分析哪里可能是模型计算的瓶颈区</strong>。对于任何一个模型，我们的量化对象主要可以分为：</p>
+          <h1 id="Multiple-Instance-Learning-多实例学习"><a href="#Multiple-Instance-Learning-多实例学习" class="headerlink" title="Multiple Instance Learning 多实例学习"></a>Multiple Instance Learning 多实例学习</h1><p>本文以问题清单记录学习过程，后续在各问题下补充自己的理解、例子和实验结果。</p>
+<p>主要阅读材料：Carbonneau 等，<em>Multiple Instance Learning: A Survey of Problem Characteristics and Applications</em>。</p>
+<blockquote>
+<p>阅读定位：当前使用的是 arXiv:1612.03365v1（2016 年初稿，共 37 页），下文页码对应这一版本。其期刊版本发表于 2018 年。综述中的方法比较和未来方向应结合当时背景理解。</p>
+</blockquote>
+<h2 id="为什么需要多实例学习"><a href="#为什么需要多实例学习" class="headerlink" title="为什么需要多实例学习"></a>为什么需要多实例学习</h2><p>多实例学习（MIL）是一种<strong>弱监督学习方式</strong>，其中训练实例被组织成集合，称为包，并且为整个包提供一个标签，通俗来说，就是<strong>一个包被视为一个带标签的样本</strong>，而包又由若干不同实例组成，而不是像图像一样仅分为不同通道，由于每个实例并没有对应标签，因此其是弱监督学习。</p>
+<p>多实例学习主要解决的也是标签标注问题，普通监督学习采用的是样本-标签一一对应的组合，当样本增多，标注成本也会极高，同时，在一些场景中，我们也无法获得每个样本的标签；而多实例学习中，我们只需要“包”的标签，以病理图像分类为例：一张切片（包）可能被切成上千个小图块（实例）。我们<strong>只知道整张切片“有癌”或“无癌”<u>（包标签）</u>，但不知道哪些图块含有癌细胞<u>（实例无标签，含有癌细胞的图块为正实例，其余为负实例，一个包可能为全负）</u></strong>。多实例学习利用这种<strong>切片级标签</strong>来训练模型，最终判断整张切片是否有癌。</p>
+<p>MIL的问题特性可分为四大类：</p>
 <ul>
-<li><p>网络组件：即Linear，卷积、LSTM或是attention这类网络的核心构件，也是主要的量化对象</p>
-</li>
-<li><p>norm：即各类标准化，神经网络中所有标准化（BN，LN，GN，IN）表达公式都可以写为：</p>
-<script type="math/tex; mode=display">
-y = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \cdot \gamma + \beta</script><p>其中γ和β是可学习参数，量化norm的意义就是将norm计算fold进前面的网络权重中，这样理论上可以直接省去BN这个计算（包括减均值、除标准差等，后面细说），<strong>减少算子数量、内存独写和推理延迟</strong></p>
-</li>
-<li><p>激活值：将激活值的范围<strong>映射</strong>到当前的量化分布上</p>
-</li>
-<li><p>池化：也是将输出数值控制在当前的量化范围内，比较容易实现</p>
-</li>
-<li><p>其他：由网络本身结构确定，例如残差连接，跳跃连接，也需要控制数值范围</p>
-</li>
+<li>预测层面</li>
+<li>包组成</li>
+<li>数据分布</li>
+<li>标签不确定性（主要包括噪声和歧义，本文暂不展开）</li>
 </ul>
-<h2 id="核心公式"><a href="#核心公式" class="headerlink" title="核心公式"></a>核心公式</h2><h3 id="对称量化"><a href="#对称量化" class="headerlink" title="对称量化"></a>对称量化</h3><script type="math/tex; mode=display">
-q=\text{round}(\frac x s)</script><p>其中round为四舍五入，s为量化因子scale：</p>
+<h2 id="MIL-对包与实例的关系作了什么假设"><a href="#MIL-对包与实例的关系作了什么假设" class="headerlink" title="MIL 对包与实例的关系作了什么假设"></a>MIL 对包与实例的关系作了什么假设</h2><p><u>标准的MIL假设</u>认为所有负包都只包含负实例，而正包至少包含一个正实例。这些正实例通常被称为<strong><u>witness</u></strong>。<br>设一个包为 $X=\{x_1,x_2,\ldots,x_N\}$，其中 $x_i$ 是第 $i$ 个实例，$y_i\in\{-1,+1\}$ 是其真实标签，$Y\in\{-1,+1\}$ 是包标签，则标准 MIL 假设可表示为：</p>
 <script type="math/tex; mode=display">
-s=\frac {max(|x_{min}|,|x_{max}|)}{127}</script><p>由于分子是取最大值，因此量化范围为对称范围；例如原本x∈[-0.8,1]，对称量化的实际范围仍为[-1,1]，<strong>会浪费一部分区间</strong></p>
-<h3 id="非对称量化"><a href="#非对称量化" class="headerlink" title="非对称量化"></a>非对称量化</h3><script type="math/tex; mode=display">
-q=\text{round}(\frac x s)+z</script><script type="math/tex; mode=display">
-s=\frac {x_{max}-x_{min}}{255}</script><script type="math/tex; mode=display">
-z=\text{round}(\frac{q_{min}-x_{min}}{s})</script><p>其中q_min通常就是0</p>
-<p>非对称量化可以更充分利用原本的数据区间，量化范围就等于数据本身的最小值到最大值</p>
-<h3 id="使用对象"><a href="#使用对象" class="headerlink" title="使用对象"></a>使用对象</h3><p>对于神经网络的权重，其本身分布就接近对称，因此可以直接使用简单的对称量化（当然具体要看情况）；而对于激活值，<strong>很多激活值本身大部分范围（或全部）都是≥0的，因此要使用非对称</strong></p>
-<h3 id="反量化"><a href="#反量化" class="headerlink" title="反量化"></a>反量化</h3><script type="math/tex; mode=display">
-x≈s(q-z)</script><h3 id="per-channel和per-tensor计算"><a href="#per-channel和per-tensor计算" class="headerlink" title="per channel和per tensor计算"></a>per channel和per tensor计算</h3><p>就是scale的计算范围是逐通道还是直接在整个张量上算，对于卷积权重，每个通道可能分布差异较大，优先per channel；对于激活值，则优先效率更高的per tensor</p>
-<h3 id="BN-folding"><a href="#BN-folding" class="headerlink" title="BN folding"></a>BN folding</h3><p>对于Batch norm，其通常是配合卷积一起出现的，由norm的公式，我们可以整理为：</p>
+Y =
+\begin{cases}
++1, & \text{if } \exists i\in\{1,\ldots,N\},\; y_i=+1, \\
+-1, & \text{if } \forall i\in\{1,\ldots,N\},\; y_i=-1.
+\end{cases}</script><p>其中，Y为包X的标签，+1 表示正类，-1 表示负类；y为实例x的标签。</p>
+<p>当然，标准假设在某些情况下是需要放宽的，例如在一些情况下，<strong>包的标签不能仅通过单个实例就决定</strong>，比如对于沙滩图像的分类，需要同时存在“沙漠”和“海洋”实例<strong>（多实例交互）</strong>；在道路交通检测中，只有出现多个“车”（正实例）时，才能被判断为堵车<strong>（多个正实例数量）</strong>。这种假设称为<strong><u>collective assumption</u></strong>。</p>
+<h2 id="到底要预测包还是预测实例"><a href="#到底要预测包还是预测实例" class="headerlink" title="到底要预测包还是预测实例"></a>到底要预测包还是预测实例</h2><p>对于MIL在分类任务中的使用，可以分为<strong>实例级（Instance-level，后续简称IL）和包级（Bag-level，BL）</strong>，需要注意的是，实例分类和包分类的决策是不同，因为训练虽是以数据集的形式进行，但实例级目标是对每个实例单独分类，因此两种预测方式所对应的优化目标（loss）是不同的。</p>
+<p>这两个任务的主要区别在于对于<strong><u>错误实例</u></strong>的分类成本。在标准MIL假设下，BL的一个包中只要包含一个正实例就会被标记为正包，也就是说我们只要在若干实例中找到1个正实例即可，<strong>其他实例的预测正确与否不会影响BL正包的预测结果（会出现包预测正确，但实例出现大量错误的情况）</strong>；同样地，对于负包，<strong>只要有一个实例被误判为正，整个负包就会被错误预测为正包</strong>。因此，<strong><u>使用包准确率作为优化目标的算法，可能会学习到次优的分类边界</u></strong>。</p>
+<h2 id="包的组成与影响学习难度的因素"><a href="#包的组成与影响学习难度的因素" class="headerlink" title="包的组成与影响学习难度的因素"></a>包的组成与影响学习难度的因素</h2><h3 id="Witness-Rate"><a href="#Witness-Rate" class="headerlink" title="Witness Rate"></a>Witness Rate</h3><p>对于BL预测，可以理解为是<strong>将实例提供的信息通过某种方式进行<u>汇总</u></strong>。因此可以分为两个思路：1.分别预测每个实例标签，再聚合为包预测结果（这在训练中需要提供实例标签，其实本质就是监督任务+聚合）；2.将各实例在特征层就聚合，最后输出一个包预测。</p>
+<p>无论是哪种方法，都会受到一个关键参数的影响，即刚刚提到的Witness在包内的比例-WR。对于WR高的情况，基本可以假设实例标签与包标签相同，即当前多实例问题变为一个带噪声的普通监督任务，此时任务也较简单，因为基本仅通过将实例（无论是标签还是特征）<strong>通过平均聚合的方式，就可以实现BL</strong>；但是当WR较低时，意味着此时实例出现严重的类别不平衡，<strong>简单的平均聚合方式就十分有限</strong>，而如果我们降低约束条件，例如仅通过一个正实例即认为满足约束，就会出现上一节提到的情况，在WR较高时，负包的预测容易出现错误。因此更好的方式是<strong><u>使用更加高级的聚合手段</u></strong>。</p>
+<h3 id="包内相似性"><a href="#包内相似性" class="headerlink" title="包内相似性"></a>包内相似性</h3><p>对于MIL的一个包，我们当然是希望正负实例的分布是独立的，但面对大部分任务，这都是不可能的。通常在同一个包中，部分实例之间会共享一些相似性（例如人脸识别中可能会有多个patch都截取到了人脸部分，STFT频谱中每一时间帧之间也会因为overlap存在相似性等），而这些相似性也可能不会普遍存在，而只存在于部分包中。这些相似性会导致<strong><u>每个包之间的正、负实例出现不同的分布</u></strong>，从而对学习造成困难。</p>
+<h3 id="实例共现，一把双刃剑"><a href="#实例共现，一把双刃剑" class="headerlink" title="实例共现，一把双刃剑"></a>实例共现，一把双刃剑</h3><p>在一些情况下，部分实例会共享某种语义关系，例如刀和叉经常一起出现，熊通常出现在自然环境中。实例共现在很多情况下对提升准确率有帮助，很多算法也都间接地利用了共现现象，但共现也会在一些情况下造成干扰。举个例子，我们现在想判断一段录音中是否出现鸟A的叫声，并且已知鸟A和鸟B生活在同一场合，经常一起出现。<strong><u>因此鸟B的叫声可以作为辅助线索帮助判断鸟A，但同时，算法也可能直接将鸟B当作鸟A。</u></strong>总结一下，在BL层预测上（判断录音是否有鸟A），该共现起到了帮助；但是在IL层（哪一段是鸟A），该共现会引入干扰。</p>
+<h3 id="实例之间的空间、时间或其他结构"><a href="#实例之间的空间、时间或其他结构" class="headerlink" title="实例之间的空间、时间或其他结构"></a>实例之间的空间、时间或其他结构</h3><p>除了共现，实例之间还可能存在其他的空间、时间结构。例如对于一段人走路的视频，如果不考虑帧之间的时间关系，很难区分一个人是再向哪个方向走。这些结构关系也可以被利用于预测，这里不再更多展开了。</p>
+<h2 id="数据分布"><a href="#数据分布" class="headerlink" title="数据分布"></a>数据分布</h2><h3 id="正实例的多模态分布"><a href="#正实例的多模态分布" class="headerlink" title="正实例的多模态分布"></a>正实例的多模态分布</h3><p>一些MIL算法假设正样本位于特征空间的单个簇或区域中，然后寻找一个区域使其包含的正实例最多以此完成分类等任务，这个假设在简单MIL任务中是合理的，但不是所有任务都适用。例如，在对蚂蚁分类的图像任务中，蚂蚁可以是黑色、红色或黄色，它们可能有翅膀，身体形状也会因种类和阶级而不同，它们的外观还会随着观察角度变化。因此<strong>不太可能在特征空间中有一个紧凑的区域能涵盖所有这些变化</strong>。因此，现在也有不少MIL算法可以对多个正向簇进行建模。</p>
+<h3 id="负实例的建模问题"><a href="#负实例的建模问题" class="headerlink" title="负实例的建模问题"></a>负实例的建模问题</h3><p>对于MIL来说，正实例在训练和测试中的分布应该是相同的，但是训练集中的负实例却不能完全代表实际负实例分布。例如，在识别人类的任务中，算法可以建模各种人类（正实例）的分布，但是<strong>却不可能建模所有负实例</strong>，因为人类几乎可以出现在各种不同场景中，而训练集不可能涵盖所有场景，因此负实例的这种特性会<strong>导致一些全局建模MIL算法在某些场景下的性能下降</strong>。针对这个问题，很多MIL算法提出了<strong>仅建模正实例</strong>的方法，通过充分的正实例学习，当建模负实例时，其在特征空间上分布应离正实例区域较远，因此可以判定为负实例。</p>
+<h1 id="Attention-based-Deep-MIL（ABMIL）"><a href="#Attention-based-Deep-MIL（ABMIL）" class="headerlink" title="Attention-based Deep MIL（ABMIL）"></a>Attention-based Deep MIL（ABMIL）</h1><p>后续阅读材料为 Ilse、Tomczak 和 Welling 的 <em>Attention-based Deep Multiple Instance Learning</em>（ICML 2018）。以下公式按列向量记法书写，实验结果来自原论文。 <a target="_blank" rel="noopener" href="https://proceedings.mlr.press/v80/ilse18a.html">原论文</a></p>
+<h2 id="为什么实例数量可变？什么是对实例排列不变的聚合？"><a href="#为什么实例数量可变？什么是对实例排列不变的聚合？" class="headerlink" title="为什么实例数量可变？什么是对实例排列不变的聚合？"></a>为什么实例数量可变？什么是对实例排列不变的聚合？</h2><p>如果只交换包内实例的排列，每个实例的特征和注意力权重会一起换位。softmax 的分母与加权求和的结果都不变，所以包预测不变。<strong>简单来说，就是每个实例单独生成分数，并且最后和都会对应加权并求和为最终表示包预测的一维表示，因此包预测跟实例数量是无关的。</strong></p>
+<h2 id="平均池化与最大池化怎样得到包表示？各有什么局限？"><a href="#平均池化与最大池化怎样得到包表示？各有什么局限？" class="headerlink" title="平均池化与最大池化怎样得到包表示？各有什么局限？"></a>平均池化与最大池化怎样得到包表示？各有什么局限？</h2><p>在特征层做平均池化时，有：</p>
 <script type="math/tex; mode=display">
-y = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \cdot \gamma + \beta=ax_{convOut}+b</script><p>而卷积本身又是：</p>
+z=\frac{1}{K}\sum_{k=1}^K h_k</script><p>最大池化则对每个特征维度分别取最大值，即：</p>
 <script type="math/tex; mode=display">
-x_{convOut}=W *x+b_{conv}</script><p>那么BN本身其实就可以融合进卷积当中：</p>
-<script type="math/tex; mode=display">
-y=aW*x+(ab_{conv}+b)=W'*x+b'</script><h4 id="关于BN和其他norm的不同"><a href="#关于BN和其他norm的不同" class="headerlink" title="关于BN和其他norm的不同"></a>关于BN和其他norm的不同</h4><p>在默认情况下，BN在推理阶段使用的方差和均值均是在训练过程中计算的累计均值，<strong>是固定值</strong>，因此在推理阶段其本身就是一个线性变换；<strong><u>而其他的norm在推理过程中使用的均值方差由当前输入值计算而来，folding难度更高</u></strong></p>
-<h2 id="模型评估"><a href="#模型评估" class="headerlink" title="模型评估"></a>模型评估</h2><p>在量化之前，先评估模型每一层的参数量，计算量，明确我们的量化对象，对于参数量大，计算量大的模块是我们的主要量化目标</p>
-<h2 id="量化后端"><a href="#量化后端" class="headerlink" title="量化后端"></a>量化后端</h2><p>目前我的PC只有FBGEMM和ONEDNN</p>
-<h1 id="完全调用torch-API实现PTQ"><a href="#完全调用torch-API实现PTQ" class="headerlink" title="完全调用torch API实现PTQ"></a>完全调用torch API实现PTQ</h1><p>在该节中，我们使用torch 的FX Graph Mode相关api全自动实现resnet的量化</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># ====================== 核心流程 ======================</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">ptq_quantize</span>(<span class="params">model, calibration_data, backend=<span class="string">&quot;fbgemm&quot;</span></span>):</span><br><span class="line">    </span><br><span class="line">    <span class="comment">#PTQ 三步走: prepare_fx → calibrate → convert_fx。</span></span><br><span class="line">	</span><br><span class="line">    <span class="comment"># 取一个样本用于 FX trace</span></span><br><span class="line">    example_input = calibration_data[:<span class="number">1</span>]</span><br><span class="line">    model.<span class="built_in">eval</span>()</span><br><span class="line"></span><br><span class="line">    <span class="comment"># ---- Step 1: 插入 Observer (prepare_fx) ----</span></span><br><span class="line">    qconfig = get_default_qconfig(backend)</span><br><span class="line">    qconfig_mapping = QConfigMapping().set_global(qconfig)</span><br><span class="line"></span><br><span class="line">    prepared_model = prepare_fx(</span><br><span class="line">        model,</span><br><span class="line">        qconfig_mapping,</span><br><span class="line">        example_inputs=(example_input,),</span><br><span class="line">    )</span><br><span class="line"></span><br><span class="line">    <span class="comment"># ---- Step 2: 校准 ----</span></span><br><span class="line">    <span class="comment"># 用一批数据跑前向传播，Observer 在这过程中收集统计信息</span></span><br><span class="line">    <span class="comment"># 不需要标签，不需要很多数据，256~1024 个样本即可</span></span><br><span class="line">    prepared_model.<span class="built_in">eval</span>()</span><br><span class="line">    <span class="keyword">with</span> torch.no_grad():</span><br><span class="line">        <span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">0</span>, <span class="built_in">len</span>(calibration_data), <span class="number">32</span>):</span><br><span class="line">            batch = calibration_data[i:i + <span class="number">32</span>]</span><br><span class="line">            prepared_model(batch)</span><br><span class="line"></span><br><span class="line">            </span><br><span class="line">    <span class="comment"># ---- Step 3: 转换 ----</span></span><br><span class="line">    <span class="comment"># 根据 Observer 收集的统计信息计算 scale/zero_point</span></span><br><span class="line">    <span class="comment"># 将 FP32 权重量化为 INT8，插入 quantize/dequantize 节点</span></span><br><span class="line">    <span class="built_in">print</span>(<span class="string">&quot;[Step 3/3] 转换为 INT8 模型 (convert_fx)&quot;</span>)</span><br><span class="line">    quantized_model = convert_fx(prepared_model)</span><br><span class="line"></span><br><span class="line">    <span class="built_in">print</span>(<span class="string">&quot;完成!&quot;</span>)</span><br><span class="line">    <span class="keyword">return</span> quantized_model</span><br></pre></td></tr></table></figure>
-<h2 id="step-1"><a href="#step-1" class="headerlink" title="step 1"></a>step 1</h2><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">qconfig = get_default_qconfig(backend)</span><br><span class="line">qconfig_mapping = QConfigMapping().set_global(qconfig)</span><br></pre></td></tr></table></figure>
-<ul>
-<li>qconfig:根据指定的后端，获取一套默认的量化配置，规定量化的规则（<strong><u>INT8就在这里指定</u></strong>），例如权重、激活值怎么量化、使用什么observer等等</li>
-<li>qconfig_mapping：这个 QConfig 应该应用到模型中的哪些算子<strong>（确定量化位置）</strong>，set_global则是默认整个模型都用qconfig</li>
-</ul>
-<p>总结：<strong>QConfig：规定“怎么量化“；QConfigMapping：规定“哪些模块使用哪个 QConfig”</strong></p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">prepared_model = prepare_fx(</span><br><span class="line">    model,</span><br><span class="line">    qconfig_mapping,</span><br><span class="line">    example_inputs=(example_input,),</span><br><span class="line">) <span class="comment">#插入Observer，进行BN folding</span></span><br></pre></td></tr></table></figure>
-<p>这一步可以理解为使用torch的fx工具观测模型的具体量化结构，也就是一种可分析、可修改的计算图（例如Conv → BN → ReLU这样的结构）</p>
-<p>在获得量化计算图、量化位置和样本输入（确认输入形状，随便输入一个随机值都可以）后，<strong>prepare_fx会在要做量化的位置插入Observer</strong>，Observer会在后续校准过程中统计min/max值用于量化计算</p>
-<p>另外，<strong>BN folding也会在这里自动进行</strong></p>
-<h3 id="自定义Q-config"><a href="#自定义Q-config" class="headerlink" title="自定义Q config"></a>自定义Q config</h3><p>我们之前使用的是<code>get_default_qconfig(backend)</code>，即默认量化配置，现在我们进行一个自定义配置：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> torch.ao.quantization <span class="keyword">import</span> QConfig</span><br><span class="line"><span class="keyword">from</span> torch.ao.quantization.observer <span class="keyword">import</span> (</span><br><span class="line">    MinMaxObserver,  <span class="comment">#常规tensor ob</span></span><br><span class="line">    PerChannelMinMaxObserver, <span class="comment">#逐通道ob</span></span><br><span class="line">    HistogramObserver,  <span class="comment">#  更强，会统计分布情况，将量化范围放在主要分布区间</span></span><br><span class="line">)</span><br><span class="line">defualt_config = get_default_qconfig(backend)</span><br><span class="line">My_Qconfig_1 = QConfig(</span><br><span class="line">    	activation=HistogramObserver.with_args(dtype=torch.qint8),</span><br><span class="line">    	weight=PerChannelMinMaxObserver.with_args(</span><br><span class="line">        	qscheme=torch.per_channel_symmetric, <span class="comment">#symmetric为对称量化</span></span><br><span class="line">        	dtype=torch.qint8,</span><br><span class="line">        	reduce_range=<span class="literal">False</span>,</span><br><span class="line">    	)</span><br><span class="line">)</span><br><span class="line">qconfig_mapping = (</span><br><span class="line">    QConfigMapping()</span><br><span class="line">    .set_global(defualt_config)	<span class="comment">#未说明则用默认config</span></span><br><span class="line">    .set_object_type(nn.Conv2d, My_Qconfig_1) <span class="comment">#卷积层用自定义</span></span><br><span class="line">    .set_object_type(nn.BatchNorm2d, <span class="literal">None</span>) <span class="comment">#None为不量化</span></span><br><span class="line">    .set_object_type(nn.LSTM, <span class="literal">None</span>)</span><br><span class="line">    .set_module_name(<span class="string">&quot;conv1&quot;</span>, <span class="literal">None</span>) <span class="comment">#也可以根据module的名字更具体的选择</span></span><br><span class="line">    <span class="comment">#.set_module_name_regex(&quot;layer1.*&quot;, My_Qconfig_1) #对某一层</span></span><br><span class="line">)</span><br><span class="line"></span><br><span class="line"><span class="string">&quot;&quot;&quot;</span></span><br><span class="line"><span class="string"></span></span><br><span class="line"><span class="string">prepared_model = prepare_fx(</span></span><br><span class="line"><span class="string">    model,</span></span><br><span class="line"><span class="string">    qconfig_mapping,</span></span><br><span class="line"><span class="string">    example_inputs=(example_input,),</span></span><br><span class="line"><span class="string">)</span></span><br><span class="line"><span class="string">.....</span></span><br><span class="line"><span class="string"></span></span><br><span class="line"><span class="string">&quot;&quot;&quot;</span></span><br><span class="line"></span><br></pre></td></tr></table></figure>
-<h2 id="step-2-calibration"><a href="#step-2-calibration" class="headerlink" title="step 2  calibration"></a>step 2  calibration</h2><p>后续要操作的模型都是prepared_model，这时需要一批能代表整个数据集的数据，来校准量化范围。这一步比较简单</p>
-<h2 id="step-3"><a href="#step-3" class="headerlink" title="step 3"></a>step 3</h2><p>已插入的Observer会自动保存统计值，<code>convert_fx</code>会自动根据这些值将模型转换为量化模型</p>
-<h2 id="总结一下"><a href="#总结一下" class="headerlink" title="总结一下"></a>总结一下</h2><p>这里的量化步骤大概就是：</p>
-<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">制定量化规则（这里是直接用的默认方案）-&gt; 插入 Observer -&gt; calibration校准  -&gt;执行量化</span><br></pre></td></tr></table></figure>
-<h2 id="DCCRN中的-BN-folding难题"><a href="#DCCRN中的-BN-folding难题" class="headerlink" title="DCCRN中的 BN folding难题"></a>DCCRN中的 BN folding难题</h2><p>在DCCRN中，complex conv大概流程是：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">real2real = self.real_conv(real,)</span><br><span class="line">imag2imag = self.imag_conv(imag,)</span><br><span class="line"></span><br><span class="line">real2imag = self.imag_conv(real)</span><br><span class="line">imag2real = self.real_conv(imag)</span><br><span class="line"></span><br><span class="line">real = real2real - imag2imag</span><br><span class="line">imag = real2imag + imag2real</span><br><span class="line">out = torch.cat([real, imag], self.complex_axis)</span><br></pre></td></tr></table></figure>
-<p>也就是说，对于一个卷积层，例如real_conv，其中每一个卷积核W，都同时作用于2个输入，并且这2个输出最后也分别到了不同的通道channel（r2r进入了real，i2r进入了imag，real和imag是cat关系），因此最后这2个输入在BN中也对应了2套参数，也就是说，对于有C个卷积核的conv，对应了2C个scale，而对于BN folding：</p>
-<script type="math/tex; mode=display">
-y=aW*x+(ab_{conv}+b)=W'*x+b'</script><p><strong><u>一个W’只能融合一个a</u></strong></p>
-<p>也就是说，我们这里根本没办法直接融合！<strong><u>想融合的话，我们就必须再添加一倍的新conv，这个新conv仅在推理中使用，加载训练好的参数，W分开融合，但这样卷积的权重存储就会直接翻倍，这与我们量化的初衷相矛盾</u></strong></p>
-<p>因此这里的最佳思路就是不进行BN fold，那BN是否需要INT8量化呢？</p>
-<p><strong><u>对于不同的算子（Conv，linear..)，量化后端有不同的INT8 kernel，可以理解为专门为这个算子设计的“量化快速通道”，</u></strong>而folding过后，就可以直接使用conv 算子（因为BN参数融合进W了），这也是现在的常见推理后端倾向于的做法；而如果不folding，有些后端可能没有针对BN做专门的INT8 kernel优化，导致性能受阻；因此，</p>
-<p><strong>如果不folding，BN还是保持fp32比较好</strong></p>
-<h1 id="在以上基础上进行QAT"><a href="#在以上基础上进行QAT" class="headerlink" title="在以上基础上进行QAT"></a>在以上基础上进行QAT</h1><p>PTQ是对训练好的模型直接量化，因此如果任务比较复杂时，在量化-反量化的过程中，就会产生较大的精度损失，也就是量化误差；因此，为了解决”模型从没见过量化误差”这个问题，<strong><u>QAT提出在训练的过程中就让模型看到量化误差，从而进行学习</u></strong></p>
-<p>可以从以下公式简单理解：</p>
-<script type="math/tex; mode=display">
-\hat W=Dequant(Quant(W))</script><p><strong><u>在训练过程中权重仍按照FP32维护，但其在forward的过程中，就已经引入了量化带来的误差</u></strong></p>
-<p>QAT代码体现就是PTQ的流程加入到训练中：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br></pre></td><td class="code"><pre><span class="line">My_Qconfig_1 = QConfig(</span><br><span class="line">    	activation=HistogramObserver.with_args(dtype=torch.qint8),</span><br><span class="line">    	weight=PerChannelMinMaxObserver.with_args(</span><br><span class="line">        	qscheme=torch.per_channel_symmetric, <span class="comment">#symmetric为对称量化</span></span><br><span class="line">        	dtype=torch.qint8,</span><br><span class="line">        	reduce_range=<span class="literal">False</span>,</span><br><span class="line">    	)</span><br><span class="line">)</span><br><span class="line">qconfig_mapping = (</span><br><span class="line">    QConfigMapping()</span><br><span class="line">    .set_global(My_Qconfig_1)</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">qat_model = prepare_qat_fx( <span class="comment">#QAT有专门的API接口</span></span><br><span class="line">    model,</span><br><span class="line">    qconfig_mapping,</span><br><span class="line">    example_inputs=(example_input,)</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">optimizer = torch.optim.Adam(</span><br><span class="line">    qat_model.parameters(), <span class="comment">#使用fake q 的模型参数</span></span><br><span class="line">    lr=<span class="number">1e-4</span></span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">qat_model.train()</span><br><span class="line"><span class="keyword">for</span> x, target <span class="keyword">in</span> train_loader:</span><br><span class="line">    optimizer.zero_grad()</span><br><span class="line">    output = qat_model(x)</span><br><span class="line">    loss = criterion(output, target)</span><br><span class="line">    loss.backward()</span><br><span class="line">    optimizer.step()</span><br><span class="line"></span><br><span class="line">qat_model.<span class="built_in">eval</span>()</span><br><span class="line">quantized_model = convert_fx(qat_model)<span class="comment">#训练完成后转换为真正的量化模型</span></span><br></pre></td></tr></table></figure>
-<p>在QAT过程中，observer会在每个batch中都不断积累更新，配合fake quant</p>
-<h1 id="用torch-的FX-Graph-Mode实现DCCRN的PTQ"><a href="#用torch-的FX-Graph-Mode实现DCCRN的PTQ" class="headerlink" title="用torch 的FX Graph Mode实现DCCRN的PTQ"></a>用torch 的FX Graph Mode实现DCCRN的PTQ</h1><p>要想直接调用API实现DCCRN量化有几个问题（除了上面讲到的BN folding）</p>
-<ul>
-<li><strong>FBGEMM 对 ConvTranspose 不支持使用pre-channel 进行量化</strong></li>
-<li><strong>DCCRN本身的complexConv是自封装的，FX本身无法直接识别</strong></li>
-<li><strong><u>复数LSTM对于FX来说无法直接跟踪（即使只量化Conv，FX也会跟踪完整的模型结构）</u></strong></li>
-</ul>
-<p>对于第一个问题，我们只需要将encoder和decoder的qconfig分开配置即可：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line">encoder_qconfig = get_default_qconfig(backend)</span><br><span class="line"></span><br><span class="line"><span class="comment"># Decoder qconfig: ConvTranspose2d 只支持 per-tensor 权重</span></span><br><span class="line">decoder_qconfig = QConfig(</span><br><span class="line">    activation=MinMaxObserver.with_args(</span><br><span class="line">        dtype=torch.quint8,</span><br><span class="line">        qscheme=torch.per_tensor_affine,</span><br><span class="line">        reduce_range=<span class="literal">False</span>,</span><br><span class="line">    ),</span><br><span class="line">    weight=MinMaxObserver.with_args(</span><br><span class="line">        dtype=torch.qint8,</span><br><span class="line">        qscheme=torch.per_tensor_symmetric,</span><br><span class="line">    ),</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
-<p>对于第二个问题，我们刚刚提到可以直接通过module的名字来寻找量化位置，因此我们可以：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br></pre></td><td class="code"><pre><span class="line">encoder_names = []</span><br><span class="line">decoder_names = []</span><br><span class="line"></span><br><span class="line"><span class="comment">#torch的name_modules()命名规范： </span></span><br><span class="line"><span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="built_in">len</span>(model.encoder)):		</span><br><span class="line">    encoder_names.append(<span class="string">f&quot;encoder.<span class="subst">&#123;i&#125;</span>.0.real_conv&quot;</span>)</span><br><span class="line">    encoder_names.append(<span class="string">f&quot;encoder.<span class="subst">&#123;i&#125;</span>.0.imag_conv&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="built_in">len</span>(model.decoder)):</span><br><span class="line">    decoder_names.append(<span class="string">f&quot;decoder.<span class="subst">&#123;i&#125;</span>.0.real_conv&quot;</span>)</span><br><span class="line">    decoder_names.append(<span class="string">f&quot;decoder.<span class="subst">&#123;i&#125;</span>.0.imag_conv&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment">#全局默认不量化</span></span><br><span class="line">qconfig_mapping = QConfigMapping().set_global(<span class="literal">None</span>)</span><br><span class="line"><span class="comment">#逐层映射</span></span><br><span class="line"><span class="keyword">for</span> name <span class="keyword">in</span> encoder_names:</span><br><span class="line">    qconfig_mapping.set_module_name(name, encoder_qconfig)</span><br><span class="line"><span class="keyword">for</span> name <span class="keyword">in</span> decoder_names:</span><br><span class="line">    qconfig_mapping.set_module_name(name, decoder_qconfig)</span><br><span class="line">    </span><br><span class="line"></span><br><span class="line">prepared_model = prepare_fx(</span><br><span class="line">    model,</span><br><span class="line">    qconfig_mapping,</span><br><span class="line">    example_inputs=(example_input,),</span><br><span class="line">)</span><br><span class="line"><span class="comment">#校准。。。</span></span><br><span class="line"><span class="comment">#转化</span></span><br><span class="line">quantized_model = convert_fx(prepared_model)</span><br></pre></td></tr></table></figure>
-<p>后续再进行校准和量化即可</p>
-<p>但纯调用<code>prepare_fx，convert_fx</code>在模型结构比较复杂时实在是很难使用，因此下一节，我们直接在模型内部进行更精细的量化</p>
+z_m=\max_k h_{k,m}</script><p>后一种方式得到的各维最大值可能来自不同实例。原论文也比较了先预测实例分数、再对分数做平均或取最大值的 instance-based 路径。</p>
+<p>以一个含 1 张 9 和 19 张其他数字的包为例，平均池化只给每张图 1/20的权重，导致唯一正实例的信号可能被稀释，<strong>这对于正实例比例偏小的包预测是不利的</strong>。最大池化对实例分数取最大值契合“至少有一个正实例”的标签规则，但一次高分误判就可能把负包判成正包，<strong>鲁棒性差</strong>。两种池化的规则固定，注意力则学习如何分配权重。 </p>
+<h2 id="为什么不能直接把注意力权重当成实例为正的概率或真实标签"><a href="#为什么不能直接把注意力权重当成实例为正的概率或真实标签" class="headerlink" title="为什么不能直接把注意力权重当成实例为正的概率或真实标签"></a>为什么不能直接把注意力权重当成实例为正的概率或真实标签</h2><p>最直接的例子是一个只含数字 <code>3</code> 的负包。<strong><u>包内只有一张图，softmax 后它的注意力权重必然是 1</u></strong>。这表示包向量完全由这张图的特征构成。分类器仍然可以根据这个特征把包判为负类。</p>
+<p>总的来说，注意力权重<strong><u>只能反映当前包内的实例的相对关注情况</u></strong>，可以把高注意力实例当作<strong>优先检查的候选</strong>，但不能直接对应真实标签。</p>
+<h2 id="一个简单ABMIL模型代码阅读"><a href="#一个简单ABMIL模型代码阅读" class="headerlink" title="一个简单ABMIL模型代码阅读"></a>一个简单ABMIL模型代码阅读</h2><p><a target="_blank" rel="noopener" href="https://github.com/AMLab-Amsterdam/AttentionDeepMIL">AMLab-Amsterdam/AttentionDeepMIL: Implementation of Attention-based Deep Multiple Instance Learning in PyTorch</a></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">class</span> <span class="title class_">Attention</span>(nn.Module):</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self</span>):</span><br><span class="line">        <span class="built_in">super</span>(Attention, self).__init__()</span><br><span class="line">        self.M = <span class="number">500</span></span><br><span class="line">        self.L = <span class="number">128</span></span><br><span class="line">        self.ATTENTION_BRANCHES = <span class="number">1</span></span><br><span class="line"></span><br><span class="line">        <span class="comment">#统一特征提取层</span></span><br><span class="line">        self.feature_extractor_part1 = nn.Sequential( </span><br><span class="line">            nn.Conv2d(<span class="number">1</span>, <span class="number">20</span>, kernel_size=<span class="number">5</span>),</span><br><span class="line">            nn.ReLU(),</span><br><span class="line">            nn.MaxPool2d(<span class="number">2</span>, stride=<span class="number">2</span>),</span><br><span class="line">            nn.Conv2d(<span class="number">20</span>, <span class="number">50</span>, kernel_size=<span class="number">5</span>),</span><br><span class="line">            nn.ReLU(),</span><br><span class="line">            nn.MaxPool2d(<span class="number">2</span>, stride=<span class="number">2</span>)</span><br><span class="line">        )</span><br><span class="line">		</span><br><span class="line">        <span class="comment">#实例编码，将每个实例统一投影到隐藏层</span></span><br><span class="line">        self.feature_extractor_part2 = nn.Sequential(</span><br><span class="line">            nn.Linear(<span class="number">50</span> * <span class="number">4</span> * <span class="number">4</span>, self.M),</span><br><span class="line">            nn.ReLU(),</span><br><span class="line">        )</span><br><span class="line"></span><br><span class="line">        <span class="comment">#注意力分数计算，将每个实例投影为1个分数（分数数量由ATTENTION_BRANCHES参数控制）</span></span><br><span class="line">        self.attention = nn.Sequential(</span><br><span class="line">            nn.Linear(self.M, self.L), <span class="comment"># matrix V</span></span><br><span class="line">            nn.Tanh(),</span><br><span class="line">            nn.Linear(self.L, self.ATTENTION_BRANCHES) <span class="comment"># matrix w (or vector w if self.ATTENTION_BRANCHES==1)</span></span><br><span class="line">        )</span><br><span class="line"></span><br><span class="line">        self.classifier = nn.Sequential(</span><br><span class="line">            nn.Linear(self.M*self.ATTENTION_BRANCHES, <span class="number">1</span>),</span><br><span class="line">            nn.Sigmoid()</span><br><span class="line">        )</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">forward</span>(<span class="params">self, x</span>):</span><br><span class="line">        x = x.squeeze(<span class="number">0</span>)</span><br><span class="line"></span><br><span class="line">        H = self.feature_extractor_part1(x) <span class="comment">#in:[K, 1, 28, 28], out:[K, 50, 4, 4]</span></span><br><span class="line">        H = H.view(-<span class="number">1</span>, <span class="number">50</span> * <span class="number">4</span> * <span class="number">4</span>)</span><br><span class="line">        H = self.feature_extractor_part2(H)  <span class="comment"># Kx500</span></span><br><span class="line"></span><br><span class="line">        A = self.attention(H)  <span class="comment"># Kx1 (ATTENTION_BRANCHES = 1)</span></span><br><span class="line">        A = torch.transpose(A, <span class="number">1</span>, <span class="number">0</span>)  <span class="comment"># 1xK,对应每个实例的分数</span></span><br><span class="line">        A = F.softmax(A, dim=<span class="number">1</span>)  <span class="comment"># softmax包内实例得分</span></span><br><span class="line"></span><br><span class="line">        Z = torch.mm(A, H)  <span class="comment"># 根据K个分数，对K个隐藏层进行加权求和，得到1x500的最终聚合特征</span></span><br><span class="line"></span><br><span class="line">        Y_prob = self.classifier(Z)	<span class="comment">#将聚合特征投影为1维概率</span></span><br><span class="line">        Y_hat = torch.ge(Y_prob, <span class="number">0.5</span>).<span class="built_in">float</span>() <span class="comment">#概率&gt;0.5表表示包为正包</span></span><br><span class="line"></span><br><span class="line">        <span class="keyword">return</span> Y_prob, Y_hat, A</span><br><span class="line"></span><br><span class="line">    <span class="comment"># 简单计算预测误差</span></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">calculate_classification_error</span>(<span class="params">self, X, Y</span>):</span><br><span class="line">        Y = Y.<span class="built_in">float</span>()</span><br><span class="line">        _, Y_hat, _ = self.forward(X)</span><br><span class="line">        error = <span class="number">1.</span> - Y_hat.eq(Y).cpu().<span class="built_in">float</span>().mean().data.item()</span><br><span class="line"></span><br><span class="line">        <span class="keyword">return</span> error, Y_hat</span><br><span class="line"></span><br><span class="line">    <span class="comment"># 二元交叉熵计算</span></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">calculate_objective</span>(<span class="params">self, X, Y</span>):</span><br><span class="line">        Y = Y.<span class="built_in">float</span>()</span><br><span class="line">        Y_prob, _, A = self.forward(X)</span><br><span class="line">        Y_prob = torch.clamp(Y_prob, <span class="built_in">min</span>=<span class="number">1e-5</span>, <span class="built_in">max</span>=<span class="number">1.</span> - <span class="number">1e-5</span>)</span><br><span class="line">        neg_log_likelihood = -<span class="number">1.</span> * (Y * torch.log(Y_prob) + (<span class="number">1.</span> - Y) * torch.log(<span class="number">1.</span> - Y_prob))  <span class="comment"># negative log bernoulli</span></span><br><span class="line"></span><br><span class="line">        <span class="keyword">return</span> neg_log_likelihood, A</span><br></pre></td></tr></table></figure>
+<p>以上就是一个简单的基于CNN的ABMIL，其实其中的MIL就可以理解为在普通模型最后添加了某种聚合算法。以上代码中，输入为[K, 1, 28, 28]，k为实例个数（也就是说该模型输入就是已经划分好的实例，而不是整包），而不是batchsize，这意味着该模型每次forward都只能计算一个包，而无法直接设置大于1的batchsize。也就是说，在CNN阶段，实例个数k可以被视作是batchsize。而对于该模型，最简单的方式是通过梯度积累的方式训练模型，虽然效率不会太高。</p>
+<p>btw，该代码还提供了另一个注意力计算方式，采用门控的方式，计算更加灵活：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br></pre></td><td class="code"><pre><span class="line">......</span><br><span class="line">    </span><br><span class="line">    self.attention_V = nn.Sequential(</span><br><span class="line">        nn.Linear(self.M, self.L), <span class="comment"># matrix V</span></span><br><span class="line">        nn.Tanh()</span><br><span class="line">    )</span><br><span class="line"></span><br><span class="line">    self.attention_U = nn.Sequential(</span><br><span class="line">        nn.Linear(self.M, self.L), <span class="comment"># matrix U</span></span><br><span class="line">        nn.Sigmoid()</span><br><span class="line">    )</span><br><span class="line"></span><br><span class="line">    self.attention_w = nn.Linear(self.L, self.ATTENTION_BRANCHES) <span class="comment"># matrix w (or vector w if self.ATTENTION_BRANCHES==1)</span></span><br><span class="line"></span><br><span class="line">    self.classifier = nn.Sequential(</span><br><span class="line">        nn.Linear(self.M*self.ATTENTION_BRANCHES, <span class="number">1</span>),</span><br><span class="line">        nn.Sigmoid()</span><br><span class="line">    )</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">forward</span>(<span class="params">self, x</span>):</span><br><span class="line">    x = x.squeeze(<span class="number">0</span>)</span><br><span class="line"></span><br><span class="line">    H = self.feature_extractor_part1(x)</span><br><span class="line">    H = H.view(-<span class="number">1</span>, <span class="number">50</span> * <span class="number">4</span> * <span class="number">4</span>)</span><br><span class="line">    H = self.feature_extractor_part2(H)  <span class="comment"># 相同的隐藏层</span></span><br><span class="line"></span><br><span class="line">    A_V = self.attention_V(H)  <span class="comment"># KxL 注意力特征，使用tanh表示特征</span></span><br><span class="line">    A_U = self.attention_U(H)  <span class="comment"># KxL 注意力门控，使用sigmoid表示门控，压低低值，保留高值</span></span><br><span class="line">    A = self.attention_w(A_V * A_U) <span class="comment"># Kx1  将门控结果（逐元素相乘）进行打分</span></span><br><span class="line">    A = torch.transpose(A, <span class="number">1</span>, <span class="number">0</span>) </span><br><span class="line">    A = F.softmax(A, dim=<span class="number">1</span>)  <span class="comment"># softmax</span></span><br><span class="line">    Z = torch.mm(A, H)  <span class="comment"># 1x500，所有实例的聚合特征</span></span><br><span class="line">    </span><br><span class="line">......</span><br></pre></td></tr></table></figure>
+<h2 id="参考文献"><a href="#参考文献" class="headerlink" title="参考文献"></a>参考文献</h2><ol>
+<li>Carbonneau, M.-A., et al. <em>Multiple Instance Learning: A Survey of Problem Characteristics and Applications</em>. <a target="_blank" rel="noopener" href="https://arxiv.org/abs/1612.03365">arXiv 预印本</a>；期刊版本：Pattern Recognition, 77, 329–353, 2018。</li>
+<li>Ilse, M., Tomczak, J., &amp; Welling, M. <em>Attention-based Deep Multiple Instance Learning</em>. ICML 2018, 2127–2136. <a target="_blank" rel="noopener" href="https://proceedings.mlr.press/v80/ilse18a.html">论文与 PDF</a>。</li>
+</ol>
 
       
     </div>
@@ -428,7 +394,7 @@ y=aW*x+(ab_{conv}+b)=W'*x+b'</script><p><strong><u>一个W’只能融合一个a
   
   
   <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
-    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/07/10/beamform-network/">
+    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/09/29/filter/">
 
     <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
       <meta itemprop="image" content="/images/zoe.gif">
@@ -442,7 +408,7 @@ y=aW*x+(ab_{conv}+b)=W'*x+b'</script><p><strong><u>一个W’只能融合一个a
       <header class="post-header">
         <h2 class="post-title" itemprop="name headline">
           
-            <a href="/2026/07/10/beamform-network/" class="post-title-link" itemprop="url">基于神经网络的波束形成方法</a>
+            <a href="/2026/09/29/filter/" class="post-title-link" itemprop="url">滤波器复习</a>
         </h2>
 
         <div class="post-meta">
@@ -453,10 +419,16 @@ y=aW*x+(ab_{conv}+b)=W'*x+b'</script><p><strong><u>一个W’只能融合一个a
                 <i class="far fa-calendar"></i>
               </span>
               <span class="post-meta-item-text">发表于</span>
-              
 
-              <time title="创建时间：2026-07-10 14:59:14 / 修改时间：17:33:21" itemprop="dateCreated datePublished" datetime="2026-07-10T14:59:14+08:00">2026-07-10</time>
+              <time title="创建时间：2026-09-29 10:16:37" itemprop="dateCreated datePublished" datetime="2026-09-29T10:16:37+08:00">2026-09-29</time>
             </span>
+              <span class="post-meta-item">
+                <span class="post-meta-item-icon">
+                  <i class="far fa-calendar-check"></i>
+                </span>
+                <span class="post-meta-item-text">更新于</span>
+                <time title="修改时间：2026-10-16 17:27:49" itemprop="dateModified" datetime="2026-10-16T17:27:49+08:00">2026-10-16</time>
+              </span>
 
           
 
@@ -469,93 +441,116 @@ y=aW*x+(ab_{conv}+b)=W'*x+b'</script><p><strong><u>一个W’只能融合一个a
     <div class="post-body" itemprop="articleBody">
 
       
-          <h1 id="FaSNet-filter-and-sum-network"><a href="#FaSNet-filter-and-sum-network" class="headerlink" title="FaSNet(filter-and-sum network)"></a>FaSNet(filter-and-sum network)</h1><h2 id="1-研究动机与问题"><a href="#1-研究动机与问题" class="headerlink" title="1. 研究动机与问题"></a>1. 研究动机与问题</h2><ul>
-<li>传统波束成形（beamforming）方法在语音增强、语音分离和语音识别任务中表现良好，但大多数为<strong>非因果（non-causal）系统</strong>，需要较长的上下文来稳健估计通道间特征。</li>
-<li>在需要<strong>低延迟（low-latency）</strong>的应用场景中（如实时语音处理），传统频域方法存在明显不足：频率分辨率与输入信号长度之间的权衡会导致<strong>可感知的系统延迟</strong>。</li>
-<li>基于掩膜（mask-based）的神经波束形成器在因果/在线场景下性能会严重下降。</li>
+          <h1 id="FIR"><a href="#FIR" class="headerlink" title="FIR"></a>FIR</h1><p>有限冲激响应，核心：<strong>用当前输入和若干个“过去输入”的加权和，得到当前输出</strong></p>
+<p>3-tap（<strong>2阶</strong>）经典形式：</p>
+<script type="math/tex; mode=display">
+y[n]=b_0x[n]+b_1x[n-1]+b_2x[n-2]</script><p>其中b为滤波器系数</p>
+<h2 id="为什么是有限冲击"><a href="#为什么是有限冲击" class="headerlink" title="为什么是有限冲击"></a>为什么是有限冲击</h2><p>拿上式举例，假如输入一个单位冲激(x[0]=1,x[n]=0)，那么就有：</p>
+<script type="math/tex; mode=display">
+y[0]=b_0\\y[1]=b_1\\y[2]=b_2\\y[3]=0</script><p>因此，输入一个冲激后，系统只相应有限的时间，然后就会归零</p>
+<h2 id="FIR本质"><a href="#FIR本质" class="headerlink" title="FIR本质"></a>FIR本质</h2><p>其实由公式我们就可以看出，FIR本质就是一个<strong>非常标准的离散卷积</strong>，也就是输入信号和一个<u>有限长度滤波器冲击响应</u>进行卷积（卷积核就是[b0,b1,b2]，也就是FIR的冲激响应）</p>
+<h2 id="FIR如何实现滤波"><a href="#FIR如何实现滤波" class="headerlink" title="FIR如何实现滤波"></a>FIR如何实现滤波</h2><p>刚刚我们已经提到，FIR本质是在时域卷积，那由傅里叶变换的性质，在频域上，就变成信号和<strong>FIR频率响应</strong>的乘积，而FIR的频率响应则可以对其冲激响应做DTFT离散时间傅里叶变换（或者DFT也行，只是DTFT便于理解）：</p>
+<script type="math/tex; mode=display">
+h[n]=b_n</script><script type="math/tex; mode=display">
+H(e^{j\omega})=\sum^2_{n=0}b_ne^{-j\omega n}=b_0+b_1e^{-j\omega}+b_2e^{-j2\omega}</script><p>因此，时域上的<strong><u>一组</u></strong>滤波器系数在频域上就变为了<strong><u>一个</u></strong>频率响应</p>
+<p>因此，我们<strong><u>通过设计阶数和滤波器系数，就可以实现各类滤波器，其本质就是在控制FIR的频率响应</u></strong></p>
+<p>例如，如果我们想实现低通，就设置一个[0.3,0.3,0.3]，这样我们输入中如果有[1,1,10]，其中存在一个快速变化（高频）情况，最终我们经过滤波器后其就会变得平滑；而如果想实现高通，就设置一个[1,-1]，这样对于低频输入[1,1,1]，其就会被完全抵消，而高频变化得以保留</p>
+<h2 id="FIR的优点：严格线性相位"><a href="#FIR的优点：严格线性相位" class="headerlink" title="FIR的优点：严格线性相位"></a>FIR的优点：严格线性相位</h2><p>如果FIR系数满足h[n]=h[M-n]，即对称，那么在经过FIR滤波后，信号所有频率发生的延迟<strong>时间</strong>都相等（波形整体延迟），表现在相位变化上就是线性变化（波形形状不变），也就是说频率之间的相对关系不会发生变化</p>
+<p>另一个优点就是FIR没有反馈，因此其天然稳定（极点位置主要在原点）</p>
+<h2 id="FIR的代价"><a href="#FIR的代价" class="headerlink" title="FIR的代价"></a>FIR的代价</h2><ul>
+<li><p>如果想获得陡峭的过度带，就需要大量增加阶数</p>
+</li>
+<li><p>虽然不会引起波形失真，但如果阶数过大就会带来明显的群延迟</p>
+<script type="math/tex; mode=display">
+\tau = \frac M {2} \div SampleRate</script></li>
 </ul>
-<h2 id="2-现有神经波束形成器的三大分类"><a href="#2-现有神经波束形成器的三大分类" class="headerlink" title="2. 现有神经波束形成器的三大分类"></a>2. 现有神经波束形成器的三大分类</h2><div class="table-container">
+<h2 id="如何得到滤波器系数"><a href="#如何得到滤波器系数" class="headerlink" title="如何得到滤波器系数"></a>如何得到滤波器系数</h2><p>本质就是让我们FIR的频率响应逼近期望响应，所以其是一个优化问题，可以通过最小二乘法等方法求解</p>
+<h1 id="IIR"><a href="#IIR" class="headerlink" title="IIR"></a>IIR</h1><p>无限冲激响应，核心就是在FIR的基础上，同时利用<strong>过去的输出和输入</strong></p>
+<p>经典IIR一阶可表述为：</p>
+<script type="math/tex; mode=display">
+y[n]=x[n]+0.9y[n-1]</script><p>由公式就可以看出，如果出现过输入，那么输出就永远不不可能为0，因此是无限冲激响应</p>
+<h2 id="IIR的系统函数"><a href="#IIR的系统函数" class="headerlink" title="IIR的系统函数"></a>IIR的系统函数</h2><p>假设</p>
+<script type="math/tex; mode=display">
+y[n]=b_0x[n]+b_1x[n-1]-a_1y[n-1]</script><p>那么系统函数在进行Z变换后可以表示为：</p>
+<script type="math/tex; mode=display">
+H(z)=\frac {Y(z)} {X(z)}=\frac {b_0+b_1z^{-1}}{1+a_1z^{-1}}</script><p>对于FIR，其只包含分子部分</p>
+<p>因此，IIR相比于FIR的通过零点塑造频率响应，IIR是通过零点+极点的方式共同塑造频率响应</p>
+<p>由于存在极点，因此当极点在单位圆内部时，系统稳定，响应为衰减；但是当超过单位圆时，响应就会越来越大，系统不稳定</p>
+<h2 id="IIR的好处"><a href="#IIR的好处" class="headerlink" title="IIR的好处"></a>IIR的好处</h2><p>当IIR的极点对应角度刚好对应某个频段的角频率时，此时就会产生明显共振，因此IIR可以利用极点把频率响应在某些位置“拉得很陡”，<strong>通常可以用远低于 FIR 的阶数实现。</strong></p>
+<h1 id="关于零点与极点"><a href="#关于零点与极点" class="headerlink" title="关于零点与极点"></a>关于零点与极点</h1><p>一个数字滤波器的传递函数通常可以写成：</p>
+<script type="math/tex; mode=display">
+H(z)=K\frac{∏(z-z_i)}{∏(z-p_k)}</script><p>其中，z_i就是零点，p_k就是极点，它们的值由滤波器系数决定，数量由滤波器阶数决定</p>
+<p>对于实际的数字信号，可以表示为：</p>
+<script type="math/tex; mode=display">
+z=e^{j\omega}</script><p>也就是说，我们的传递函数就可以看作是<strong><u>在z平面单位圆上观察滤波器的响应</u></strong>（变量是信号的角频率ω）</p>
+<p>同时，由传递函数可以看出，<strong>零点主要负责“消去哪些频率成分”，而极点更多是“增强哪些成分”</strong></p>
+<p>而对于极点来说，当p_k出现在单位圆上时（输入z就是在单位圆上的），理论上就会产生无限大的响应，导致系统的不稳定，这也是IIR存在不稳定性的原因，因此实际我们要求|p|&lt;1,或是接近1来获得很强的频率选择性</p>
+<h2 id="简单的低通和高通"><a href="#简单的低通和高通" class="headerlink" title="简单的低通和高通"></a>简单的低通和高通</h2><p>用FIR举例，如果我们的传递函数：</p>
+<script type="math/tex; mode=display">
+H(z)=1+z^{-1}=\frac {z+1}z</script><p>对于DC，ω=0，z=1，通过；对于<strong><u>Nyquist频率，ω=π，z=-1</u></strong>，H(z)=0，即一个理论上的简单低通就完成了，如果是高通，把+换成-即可</p>
+<p>一个低通滤波的传递函数响应大概可以表示为：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">通带          过渡带          阻带</span><br><span class="line"></span><br><span class="line">|H|</span><br><span class="line">1 ────────────────╲</span><br><span class="line">                   ╲</span><br><span class="line">                    ╲</span><br><span class="line">                     ╲──────────</span><br><span class="line">0 ───────────────────────────────→ f</span><br><span class="line">                  fc</span><br></pre></td></tr></table></figure>
+<p>其中，<strong>fc就是截止频率，一般定义为|H(f_c)|^2=1/2处，也就是-3 dB处</strong></p>
+<p>但如果我们仅使用上述的一阶FIR，其就是一个从DC到Nyquist的缓慢下降过程，当我们逐渐提升FIR阶数，就可以通过更多的滤波器系数让通带更平滑，过渡带更窄；例如我们上述一阶FIR只能实现H(1)=2，而通过更多阶数FIR，我们就可以实现H(0.9),H(0.8)….≈2，同时，在我们的<u>阻带也可以制造更多的零响应</u></p>
+<p>说完简单的FIR，我们再来研究一下IIR，假设一个IIR低通：</p>
+<script type="math/tex; mode=display">
+h(z)=\frac 1 {1-az^{-1}}</script><p>那么极点就在z=a，但实际上我们的z是在单位圆上的，因此a&lt;0，此系统就是稳定的，且在z=1（DC）附近会出现大增益，在高频区增益相对会很小</p>
+<p>总结一下，大概可以简单理解为：</p>
+<div class="table-container">
 <table>
 <thead>
 <tr>
-<th>类别</th>
-<th>方法</th>
-<th>特点</th>
+<th>滤波器</th>
+<th>主要零点位置</th>
+<th>极点位置</th>
+<th>作用</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>滤波法 (Filtering-based)</strong></td>
-<td>学习一组波束成形滤波器，进行滤波-求和（FaS）</td>
-<td>时域或频域，滤波器可为固定或自适应</td>
+<td>低通</td>
+<td>z=−1附近</td>
+<td>z=1附近</td>
+<td>保低频</td>
 </tr>
 <tr>
-<td><strong>掩膜法 (Masking-based)</strong></td>
-<td>通过估计 T-F 掩膜来计算空间协方差特征，用于 MVDR/GEV 等</td>
-<td>依赖长片段进行稳健估计，在线性能差</td>
+<td>高通</td>
+<td>z=1附近</td>
+<td>z=−1附近</td>
+<td>保高频</td>
 </tr>
 <tr>
-<td><strong>回归法 (Regression-based)</strong></td>
-<td>隐式地通过网络学习多通道到单通道的映射</td>
-<td>不显式生成波束成形滤波器</td>
+<td>带通</td>
+<td>两端附近</td>
+<td>目标频率附近</td>
+<td>保中间</td>
+</tr>
+<tr>
+<td>带阻</td>
+<td>目标频率附近</td>
+<td>其他频率</td>
+<td>抑制中间</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>FaSNet则是基于滤波法进行展开。按照我的理解来说，这里的滤波法就是在不依赖导向矢量的情况下学习波束权重，如果要不依赖导向矢量，则像是FaSNet，最常使用的就是<strong>互相关函数</strong>（其实也差不多），这里我也不知道为什么作者把MVDR归为masking based，不深究了</p>
-<h2 id="核心思想"><a href="#核心思想" class="headerlink" title="核心思想"></a>核心思想</h2><img src="/images/loading.png" data-original="/2026/07/10/beamform-network/1.png" class title="This is an image"> 
-<p>FaSNet核心思想就是一个<strong>双阶段网络</strong>，<strong>直接处理<u>时域数据</u></strong>，优点是<strong>实时与低延迟</strong></p>
-<h3 id="第一阶段"><a href="#第一阶段" class="headerlink" title="第一阶段"></a>第一阶段</h3><p>由图可知，第一阶段需要计算参考麦克风和其他麦克风的互相关（论文中直接使用余弦相似度），并且由图中我们可以看到，所有信号均进行了截取，并且参考信号的截取长度更长，为3L，应该是为了充分得到互相关信息，也就是说每个通道的时间差应该在这个3L范围内</p>
-<p>互相关计算会生成N-1个[1,2L+1]互相关向量（余弦相似度向量，NCC特征），然后通过<strong>平均池化</strong>为[1,2L+1]</p>
-<p>然后，对于参考通道信号，有一层额外线性层将其投影为K维，与NCC特征拼接为[1,K+2L+1]输入进TCN网络（TCN网络内容不再展开）</p>
-<p>TCN最终会输出C个用于参考信号的波束形成滤波器[C,2L+1]，C为声源个数</p>
-<p>参考信号通过滤波器后，即为第一阶段输出：<strong>去噪后的参考信号</strong></p>
-<h3 id="第二阶段"><a href="#第二阶段" class="headerlink" title="第二阶段"></a>第二阶段</h3><p>将第一阶段输出作为输入（这里我们就不讨论声源个数的问题了），与每个通道再进行互相关计算得到N-1个NCC特征[1,2L+1]</p>
-<p>与第一阶段不同的是，第二阶段是对<strong>其他麦克风通道信号</strong>进行额外投影至K维，再与NCC特征拼接，输入到一个共享TCN中。第二阶段的TCN输出为<strong>N个波束形成信号</strong>（可以理解为与参考信号进行了对齐的信号），最后与参考通道相加得到最终波束形成信号</p>
-<h2 id="关键技术细节"><a href="#关键技术细节" class="headerlink" title="关键技术细节"></a>关键技术细节</h2><ul>
-<li><strong>帧级处理</strong>：帧长 L，hop size H，上下文窗口 3L（覆盖 ±L 的跨麦克风延迟）</li>
-<li><strong>NCC 特征</strong>：代替传统频域的 GCC-PHAT 特征，同时包含 TDOA 信息和信号内容信息</li>
-<li><strong>TCN 结构</strong>：每个 TCN 有 R 个 repeat，每个 repeat 含 P 个 1-D 卷积块（R=2, P=5），嵌入维度 K=64，参数仅 0.76M</li>
-<li><strong>门控输出层</strong>：<code>tanh(pW+b) ⊙ σ(pV+q)</code>，用于生成滤波器</li>
-</ul>
-<h2 id="损失函数"><a href="#损失函数" class="headerlink" title="损失函数"></a>损失函数</h2><ul>
-<li><strong>信号质量任务</strong>：SI-SNR（尺度不变信噪比）</li>
-<li><strong>ASR 任务</strong>：Mel 谱图的 SI-MSE</li>
-<li>采用 uPIT（排列不变训练）解决输出排列问题</li>
-</ul>
-<h2 id="实验与数据集"><a href="#实验与数据集" class="headerlink" title="实验与数据集"></a>实验与数据集</h2><div class="table-container">
-<table>
-<thead>
-<tr>
-<th>任务</th>
-<th>描述</th>
-<th>使用数据集</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>ESE</strong></td>
-<td>回声噪声环境下的语音增强（去噪+去混响）</td>
-<td>TIMIT + 模拟 RIR</td>
-</tr>
-<tr>
-<td><strong>ESS</strong></td>
-<td>回声噪声环境下的两说话人语音分离</td>
-<td>TIMIT + 模拟 RIR</td>
-</tr>
-<tr>
-<td><strong>ASR</strong></td>
-<td>多通道远场语音识别</td>
-<td>CHiME-3</td>
-</tr>
-</tbody>
-</table>
-</div>
-<ul>
-<li>圆形全向麦克风阵列（最多 4 个，直径 10cm），（这也太少了）</li>
-<li>使用 image method 模拟房间脉冲响应（gpuRIR 工具）</li>
-<li>源距离、房间尺寸随机采样</li>
-</ul>
+<p><strong><u>也就是零点在哪就抑制哪，极点在哪就增强哪</u></strong></p>
+<h1 id="自适应滤波器"><a href="#自适应滤波器" class="headerlink" title="自适应滤波器"></a>自适应滤波器</h1><p>普通滤波器的参数是提前设计好的，而自适应滤波器会根据输入信号和误差信号，在运行过程中不断调整自己的滤波器系数。</p>
+<p>固定滤波器可能只适合某一种噪声滤波，而自适应滤波可以根据环境随时变换</p>
+<p>在自适应滤波器中，除了输入输出信号x[n]和y[n]，还有一个误差信号e[n]:</p>
+<script type="math/tex; mode=display">
+e[n]=d[n]-y[n]</script><p>其中，d[n]为期望信号</p>
+<p>而自适应滤波器的核心思想就是最小化误差e[n]，也就是通过某些代价函数实现一个优化问题</p>
+<h2 id="LMS最小均方算法"><a href="#LMS最小均方算法" class="headerlink" title="LMS最小均方算法"></a>LMS最小均方算法</h2><p>LMS是最经典的自适应算法，核心思想是：<strong>根据当前误差，沿着让误差变小的方向调整滤波器系数</strong>，其代价函数可以表示为：</p>
+<script type="math/tex; mode=display">
+J[n]=\frac 1 2 e^2[n]</script><p>而e[n]可以表示为：</p>
+<script type="math/tex; mode=display">
+e[n]=d[n]-w^Tx[n]</script><p>因此对代价函数对w求偏导可得<code>-e[n]x[n]</code></p>
+<p>而w的更新公式最终可以表示为：</p>
+<script type="math/tex; mode=display">
+w[n+1]=w[n]-μ\frac{∂J}{∂w}=w[n]+μe[n]x[n]</script><p>有没有发现，这和我们神经网络的权重更新很像，因此<strong><u>LMS的本质其实也是：随机梯度下降+FIR滤波</u></strong>，其中步长μ其实和学习率的作用是一致的</p>
+<p><em>另外说句题外话，LMS既然时基于FIR的，那其滤波表现形式其实和波束形成形式相同，那区别是什么呢，主要就在于LMS是一个迭代优化型的滤波，而MVDR是基于统计量优化的空间自适应滤波，机制不同</em></p>
+<h2 id="使用场景"><a href="#使用场景" class="headerlink" title="使用场景"></a>使用场景</h2><p>我们可以看到，在自适应滤波中，我们需要一个d[n]作为参考的期望信号，而在真实去噪场景中，我们通常无法获得干净语音作为期望，因此自适应滤波更多的是用在估计噪声中，也就是将环境中采集到的噪声作为d[n]，估计出环境噪声然后再<strong>进行ANC之类的抵消，或是在回声消除中直接使用x[n]作为回声参考来单独预测回声</strong></p>
 
       
     </div>
@@ -573,7 +568,7 @@ y=aW*x+(ab_{conv}+b)=W'*x+b'</script><p><strong><u>一个W’只能融合一个a
 
   
   <nav class="pagination">
-    <span class="page-number current">1</span><a class="page-number" href="/page/2/">2</a><span class="space">&hellip;</span><a class="page-number" href="/page/25/">25</a><a class="extend next" rel="next" href="/page/2/"><i class="fa fa-angle-right" aria-label="下一页"></i></a>
+    <span class="page-number current">1</span><a class="page-number" href="/page/2/">2</a><span class="space">&hellip;</span><a class="page-number" href="/page/26/">26</a><a class="extend next" rel="next" href="/page/2/"><i class="fa fa-angle-right" aria-label="下一页"></i></a>
   </nav>
 
 
@@ -640,7 +635,7 @@ y=aW*x+(ab_{conv}+b)=W'*x+b'</script><p><strong><u>一个W’只能融合一个a
       <div class="site-state-item site-state-posts">
           <a href="/archives/">
         
-          <span class="site-state-item-count">75</span>
+          <span class="site-state-item-count">77</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -810,11 +805,11 @@ y=aW*x+(ab_{conv}+b)=W'*x+b'</script><p><strong><u>一个W’只能融合一个a
         pbOptions.networks = "Wechat,QQZone,Weibo,Douban,Twitter,Facebook";
       new needShareButton('#needsharebutton-postbottom', pbOptions);
   </script>
-<script>
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","tagMode":false,"log":false,"model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"right","width":150,"height":300},"mobile":{"show":true}});</script><script>
             window.imageLazyLoadSetting = {
                 isSPA: false,
                 preloadRatio: 1,
                 processImages: null,
             };
-        </script><script>window.addEventListener("load",function(){var t=/\.(gif|jpg|jpeg|tiff|png)$/i,r=/^data:image\/[a-z]+;base64,/;Array.prototype.slice.call(document.querySelectorAll("img[data-original]")).forEach(function(a){var e=a.parentNode;"A"===e.tagName&&(e.href.match(t)||e.href.match(r))&&(e.href=a.dataset.original)})});</script><script>!function(n){n.imageLazyLoadSetting.processImages=o;var e=n.imageLazyLoadSetting.isSPA,i=n.imageLazyLoadSetting.preloadRatio||1,r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]"));function o(){e&&(r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]")));for(var t,a=0;a<r.length;a++)0<=(t=(t=r[a]).getBoundingClientRect()).bottom&&0<=t.left&&t.top<=(n.innerHeight*i||document.documentElement.clientHeight*i)&&function(){var t,e,n,i,o=r[a];t=o,e=function(){r=r.filter(function(t){return o!==t})},n=new Image,i=t.getAttribute("data-original"),n.onload=function(){t.src=i,e&&e()},t.src!==i&&(n.src=i)}()}o(),n.addEventListener("scroll",function(){var t,e;t=o,e=n,clearTimeout(t.tId),t.tId=setTimeout(function(){t.call(e)},500)})}(this);</script><script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","tagMode":false,"log":false,"model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"right","width":150,"height":300},"mobile":{"show":true}});</script></body>
+        </script><script>window.addEventListener("load",function(){var t=/\.(gif|jpg|jpeg|tiff|png)$/i,r=/^data:image\/[a-z]+;base64,/;Array.prototype.slice.call(document.querySelectorAll("img[data-original]")).forEach(function(a){var e=a.parentNode;"A"===e.tagName&&(e.href.match(t)||e.href.match(r))&&(e.href=a.dataset.original)})});</script><script>!function(n){n.imageLazyLoadSetting.processImages=o;var e=n.imageLazyLoadSetting.isSPA,i=n.imageLazyLoadSetting.preloadRatio||1,r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]"));function o(){e&&(r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]")));for(var t,a=0;a<r.length;a++)0<=(t=(t=r[a]).getBoundingClientRect()).bottom&&0<=t.left&&t.top<=(n.innerHeight*i||document.documentElement.clientHeight*i)&&function(){var t,e,n,i,o=r[a];t=o,e=function(){r=r.filter(function(t){return o!==t})},n=new Image,i=t.getAttribute("data-original"),n.onload=function(){t.src=i,e&&e()},t.src!==i&&(n.src=i)}()}o(),n.addEventListener("scroll",function(){var t,e;t=o,e=n,clearTimeout(t.tId),t.tId=setTimeout(function(){t.call(e)},500)})}(this);</script></body>
 </html>

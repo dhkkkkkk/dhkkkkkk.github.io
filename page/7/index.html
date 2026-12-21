@@ -197,6 +197,479 @@
   
   
   <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2025/10/17/math-base/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/zoe.gif">
+      <meta itemprop="name" content="dhk">
+      <meta itemprop="description" content="记录一些学习日常">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="小董的BLOG">
+    </span>
+      <header class="post-header">
+        <h2 class="post-title" itemprop="name headline">
+          
+            <a href="/2025/10/17/math-base/" class="post-title-link" itemprop="url">信号处理基础算法</a>
+        </h2>
+
+        <div class="post-meta">
+		  
+		  
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-calendar"></i>
+              </span>
+              <span class="post-meta-item-text">发表于</span>
+
+              <time title="创建时间：2025-10-17 14:39:02" itemprop="dateCreated datePublished" datetime="2025-10-17T14:39:02+08:00">2025-10-17</time>
+            </span>
+              <span class="post-meta-item">
+                <span class="post-meta-item-icon">
+                  <i class="far fa-calendar-check"></i>
+                </span>
+                <span class="post-meta-item-text">更新于</span>
+                <time title="修改时间：2026-12-21 17:03:24" itemprop="dateModified" datetime="2026-12-21T17:03:24+08:00">2026-12-21</time>
+              </span>
+
+          
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+      
+          <p>因为很多数学知识一段时间不用就老是会忘记，因此特开此节记录一些本领域会用到的一些数学基础知识</p>
+<h1 id="傅里叶变换"><a href="#傅里叶变换" class="headerlink" title="傅里叶变换"></a>傅里叶变换</h1><h2 id="核心思想"><a href="#核心思想" class="headerlink" title="核心思想"></a>核心思想</h2><p>任何信号都可以看作是若干个不同频率、不同幅值和相位的正弦波的叠加</p>
+<h2 id="复数与欧拉公式"><a href="#复数与欧拉公式" class="headerlink" title="复数与欧拉公式"></a>复数与欧拉公式</h2><p>对于一个复指数，有</p>
+<script type="math/tex; mode=display">
+e^{\mathrm{j}\omega_{0}t} = \cos \omega_{0}t + \mathrm{j} \sin \omega_{0}t</script><script type="math/tex; mode=display">
+|e^{j\omega_0t}|=1</script><p>复数（代数形式a+bi)，r为模，为实部虚部的平方根；由欧拉公式可得：</p>
+<script type="math/tex; mode=display">
+e^{j2\pi}=1</script><script type="math/tex; mode=display">
+e^{j\pi}=-1</script><script type="math/tex; mode=display">
+cos(\theta) = \frac{e^{j\theta} + e^{-j\theta}}{2}</script><script type="math/tex; mode=display">
+sin(\theta) = \frac{e^{j\theta} - e^{-j\theta}}{2j}</script><h2 id="数学定义"><a href="#数学定义" class="headerlink" title="数学定义"></a>数学定义</h2><script type="math/tex; mode=display">
+X(\omega)= \int_{-\infty}^{\infty} x(t) e^{-j\omega t} \, dt</script><h2 id="性质"><a href="#性质" class="headerlink" title="性质"></a>性质</h2><ul>
+<li><p>线性性</p>
+<script type="math/tex; mode=display">
+a f(t) + b g(t)  \Leftrightarrow a F(\omega) + b G(\omega)</script></li>
+<li><p><strong>时移性</strong></p>
+<script type="math/tex; mode=display">
+x(t−t_0) \Leftrightarrow X(\omega)e^{−j\omega t_0}</script></li>
+<li><p>频移性</p>
+<script type="math/tex; mode=display">
+e^{j\omega_0 t}x(t) \Leftrightarrow X(\omega-\omega_0)</script></li>
+<li><p>卷积定理</p>
+<p>时域卷积等价于频域乘积</p>
+</li>
+<li><p>对偶性</p>
+<script type="math/tex; mode=display">
+x(t)↔X(f)⇒X(t)↔x(−f)</script></li>
+</ul>
+<h2 id="物理意义与理解"><a href="#物理意义与理解" class="headerlink" title="物理意义与理解"></a>物理意义与理解</h2><p>具体分析可以看：<a target="_blank" rel="noopener" href="https://zhuanlan.zhihu.com/p/40396861">傅里叶变换后面的到底有什么小秘密 - 知乎</a></p>
+<p>通过取不同的ω，傅里叶变换可以将一个时域信号分解为不同频率上的复数值。根据欧拉公式我们可以看出，将时域信号与复指数相乘，本质上就是：<strong>将时域信号 x(t) 投影到多组正交基上</strong>（因为cos和sin相位差90，正交），将信号分解为了<strong>实部（余弦波）</strong>和<strong>虚部（正弦波）</strong>：</p>
+<ul>
+<li><p><strong>实部 (Real Part):</strong> 描述信号中与 cos<strong>同相</strong>的部分。</p>
+</li>
+<li><p><strong>虚部 (Imaginary Part):</strong> 描述信号中与 sin <strong>同相</strong>的部分（滞后 90°）。</p>
+</li>
+</ul>
+<p>当信号中存在与ω同频分量时，就会投影得到一个<strong>复数域矢量</strong>。而由于实部和虚部是线性无关、相互垂直的两根轴线，我们便可根据这组正交基描述复平面上的信号矢量的模长（幅值）和与参考轴的夹角（相位）</p>
+<p><strong><u>总结一下，就是：我们将信号与复指数进行内积（投影）计算，而由于欧拉定理，计算得到的结果可以被正交分解到复数域。而通过复数域性质，我们便可通过实部和虚部表达该矢量的幅值和相位。</u></strong></p>
+<h3 id="补充，关于内积与互相关"><a href="#补充，关于内积与互相关" class="headerlink" title="补充，关于内积与互相关"></a>补充，关于内积与互相关</h3><p>内积是互相关函数在τ=0时的值，内积是一个值，互相关是一个函数，表示不同时间差时两个信号的相关程度。</p>
+<p>而对于连续傅里叶变换，其是把信号与不同频的复指数在每一个时刻的内积值进行<strong>求和</strong>，而对于不同频的信号，其内积是为0的，（积分域满足周期区间），<strong>也就是正交</strong>，因此傅里叶变换可以区分不同频的信号</p>
+<h2 id="逆傅里叶变换"><a href="#逆傅里叶变换" class="headerlink" title="逆傅里叶变换"></a>逆傅里叶变换</h2><p>IFT和FT在算法架构上几乎完全一样：(以离散为例)</p>
+<script type="math/tex; mode=display">
+x[n] = \frac{1}{N} \sum_{k=0}^{N-1} X[k] e^{j\frac{2\pi}{N}kn}</script><p>相当于在n时间点上，将该时间点对应的所有频率分量（矢量）进行相加，<strong><u>注意这里多了一个除以N的均值化</u></strong></p>
+<h2 id="使用条件-狄利赫里条件"><a href="#使用条件-狄利赫里条件" class="headerlink" title="使用条件(狄利赫里条件)"></a>使用条件(狄利赫里条件)</h2><ul>
+<li><p>绝对可积性</p>
+<script type="math/tex; mode=display">
+\int_{-\infty}^{\infty} |x(t)| dt < \infty</script><p>信号整体能量必须是有限的，即信号不能无限增长</p>
+</li>
+<li><p>函数在有限区间内连续或只有有限个第一类间断点</p>
+</li>
+<li><p>在一个周期内函数有有限个极大值或极小值</p>
+</li>
+</ul>
+<h1 id="从FT到常用的FFT"><a href="#从FT到常用的FFT" class="headerlink" title="从FT到常用的FFT"></a>从FT到常用的FFT</h1><p>已知连续傅里叶变换：</p>
+<script type="math/tex; mode=display">
+X(\omega)= \int_{-\infty}^{\infty} x(t) e^{-j\omega t} \, dt</script><h2 id="时间离散化-采样"><a href="#时间离散化-采样" class="headerlink" title="时间离散化(采样)"></a>时间离散化(采样)</h2><p>虽然一般我们处理的数据都是默认离散数据，但既然都到这里了，就顺便提一下这一块知识。</p>
+<p>对于连续信号的采样，可以使用冲激函数表达：</p>
+<script type="math/tex; mode=display">
+x[n]=x(t)∑^{∞}_{n=-∞}δ(t−nT_s)</script><p>因为时域相乘等价于频域卷积，而冲激串在频域上表现仍为等距(f_s)冲激串，因此<u>原信号在频域上会表现为以f_s的距离复制出现</u>，当信号的最大频率成分大于采样率f_s时就会出现<strong>混叠现象</strong>，因此也有了奈奎斯特定理：</p>
+<script type="math/tex; mode=display">
+ω_s−ω_{max}>ω_{max}⇒ω_s>2ω_{max}</script><p>这里2倍关系是由于对于声音等<strong>实信号</strong>，其傅里叶变换结果是一个<strong><u>双边谱</u></strong>（共轭对称），这点可以从欧拉公式体现出</p>
+<h2 id="离散傅里叶变换DFT"><a href="#离散傅里叶变换DFT" class="headerlink" title="离散傅里叶变换DFT"></a>离散傅里叶变换DFT</h2><p>对频率同样进行离散化后，将其和x[n]带入FT公式中则有：</p>
+<script type="math/tex; mode=display">
+X[k]=∑^{N-1}_{n=0}x[n]e^{−j\frac{2\pi}{N}kn}</script><p>其中k,n=0,1,2…，k代表频率索引，n代表时间索引，N为傅里叶变换次数。</p>
+<p>我们在傅里叶变换中提到过，其本质就是将时域采样投影到不同的复指数基函数上，<strong>而在DFT中，这个复指数基函数的频率就由N和k共同确定，N负责将信号的观测频率划分为N份，k负责选择当前的观测频率</strong></p>
+<p>这里就引出了一个问题，关于n和N之间的关系。</p>
+<p>对于</p>
+<script type="math/tex; mode=display">
+e^{−j\frac{2\pi}{N}kn}</script><p>每一次FT中，k和N都是固定的，也就是说，就是x[n]在周期为<strong>N/k</strong>的复指数基函数上投影。因此对于<strong><u>所有的</u></strong>DFT基函数而言，第 (n) 个采样点与第 (n+N) 个采样点的投影系数完全相同。此时，如果我们的n超过了N，就会导致这个超过的n点投影在了某个之前已经投影过的点上，产生<strong>时域混叠</strong>。</p>
+<p>这样理解会很干，举个例子就很清楚了，实际记忆也建议就按照例子记：</p>
+<p>假设我们要对6 个时域采样点进行 4 点 DFT（N=4）</p>
+<script type="math/tex; mode=display">
+X[k] = \sum^5_{n=0}x[n]e^{-j\frac{2\pi}{4}kn}</script><script type="math/tex; mode=display">
+\bold x = [x_0,x_1,x_2,x_3,x_4,x_5]</script><p>那么当前在第k个频率分量上的表示就是：</p>
+<script type="math/tex; mode=display">
+x[k]=x_0+x_1e^{-j\frac{\pi}{2}k}+x_2e^{-j\pi kn}+x_3e^{-j\frac{3\pi}{2}kn}+x_4e^{-j2\pi kn}+x_5e^{-j\frac{5\pi}{2}kn}</script><p>其中k是正整数，由于复指数的周期性，可以化简为：</p>
+<script type="math/tex; mode=display">
+x[k]=(x_0+x_4)+(x_1+x_5)e^{-j\frac{\pi}{2}k}+x_2e^{-j\pi kn}+x_3e^{-j\frac{3\pi}{2}kn}</script><p><strong>此时，多出的2个时域采样点就会混叠在原来已经投影过的位置</strong></p>
+<p>因此，我们在做DFT的过程中，<strong><u>时域采样点会严格等于FT点数N</u></strong>，不够时补零，超出时截取。所以如果你想进行一个FT点数为400的DFT，也只需要400个时域采样点，这在8000 Hz采样下，只有0.05s</p>
+<h1 id="短时傅里叶变换"><a href="#短时傅里叶变换" class="headerlink" title="短时傅里叶变换"></a>短时傅里叶变换</h1><p>对于常规傅里叶变换，我们通常只能分析很短一段信号的频率分布，这就导致了一个问题，当信号长度较长，且频率分布一直在变化的情况，仅做FT这时就不太好用了。此时，我们就引入了短时傅里叶变换STFT，其核心思路就是对一整段长信号进行分帧、加窗，然后再分别进行傅里叶变换，在这种操作下，原本为一维的FT频谱，再加入了时间轴后就变为了二维频谱。</p>
+<p>其实从原理上来说，STFT没有什么特别复杂的地方，本质核心还是FT，我们这里主要就分帧加窗和逆短时傅里叶变换展开</p>
+<h2 id="分帧与加窗"><a href="#分帧与加窗" class="headerlink" title="分帧与加窗"></a>分帧与加窗</h2><p>STFT的大概顺序为：</p>
+<ul>
+<li>分帧，即选取当前要进行FT的片段，对原始信号进行截取</li>
+<li>加窗，直接对矩形窗截取的信号进行FT会发生信号泄露，因此一般会对截取帧再加一个减弱泄露的窗函数</li>
+<li>FT，对分帧加窗后的结果进行标准傅里叶变换</li>
+</ul>
+<p>根据以上顺序，STFT的核心参数就可以分为：</p>
+<ul>
+<li><p>窗长：每帧<strong>实际分析</strong>的信号长度，也是窗函数的作用对象</p>
+</li>
+<li><p>步长：窗移动步长，通常为1/4~1/2的窗长（1/4居多）</p>
+</li>
+<li><p>窗函数：通常为汉宁窗或海明窗，它们的作用都是<strong>在截取位置进行平滑处理</strong></p>
+<p><em>这里引入信号泄露原理，时域乘窗函数等同于频域与<strong>窗函数频谱sinc函数</strong>卷积，原本集中在f0的频率会被sinc摊开（时域越剧烈变化，越容易包含<strong>较宽</strong>频率成分），发生泄露</em></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">w = <span class="number">0.5</span> - <span class="number">0.5</span> * np.cos(<span class="number">2</span> * np.pi * np.arange(WIN_LEN) / WIN_LEN) <span class="comment">#hann</span></span><br><span class="line">w = <span class="number">0.54</span> - <span class="number">0.46</span> * np.cos(<span class="number">2</span> * np.pi * np.arange(WIN_LEN) / WIN_LEN) <span class="comment">#hamming</span></span><br></pre></td></tr></table></figure>
+<p><strong><u>hann两端严格为0，更适合用于截断；hamming第一旁瓣抑制更好，但旁瓣衰减也更慢</u></strong></p>
+</li>
+<li><p>傅里叶变换次数，即单帧做傅里叶变换的次数，决定频率分量个数（频率实际分辨率由窗长决定！）。<strong>通常大于等于窗长</strong>。当其大于窗长时，频率分辨率由窗长决定，但是其可以令频率轴分布更平滑</p>
+<p><em>fft_num=512，win_len=400是一个常见搭配，更短的窗长可以提升时间分辨率，同时也保证了基本的频率分辨率，更多的傅里叶变换让频率轴更加平滑。</em></p>
+</li>
+</ul>
+<p>对于分帧与加窗的具体实现逻辑，不同函数库有不同的实现方式。以下还是以fft_num=512，win_len=400为例。（不管是哪种方式，最终输入fft的都是512个点）</p>
+<h3 id="pytorch"><a href="#pytorch" class="headerlink" title="pytorch"></a>pytorch</h3><p>400点窗<strong>左右各补 56 个零</strong>，<u>再乘到 512 点信号帧上</u>，最后做 512 点 FFT。默认情况下，PyTorch 会先对整段输入做边界填充，让第 (t) 帧的中心对齐原信号的 <code>t * hop_length</code>。对于首帧，其中心是0，因此填充中由额外的200反射填充，和56的常规0填充。</p>
+<h3 id="scipy，numpy"><a href="#scipy，numpy" class="headerlink" title="scipy，numpy"></a>scipy，numpy</h3><p>scipy默认是<strong>先取</strong>400点信号帧并加窗，<strong>再在 FFT 输入末尾补 112 个零</strong>。对于首帧，其默认是0填充，<strong>也会做窗中心对齐</strong>，但是单纯的长度填充只发生在尾部。而numpy没有stft接口，可以通过自定义rfft的方式手动实现stft。</p>
+<p><strong><u>由于补零方式的不同，最终pytorch和scipy的默认输出频谱会存在一个线性相位差（幅度谱相同），同时首帧也会存在不同。</u></strong></p>
+<h2 id="逆短时傅里叶变换ISTFT"><a href="#逆短时傅里叶变换ISTFT" class="headerlink" title="逆短时傅里叶变换ISTFT"></a>逆短时傅里叶变换ISTFT</h2><p>由于IFFT的每一帧会有重叠，因此ISTFT中要多一个归一化操作</p>
+<p>对于fft的结果：w为窗函数</p>
+<script type="math/tex; mode=display">
+X = FFT(xw)</script><p>​    那么ifft就有：</p>
+<script type="math/tex; mode=display">
+IFFT(X)=xw</script><p>IFFT在累加中会有重叠部分，这部分重叠需要做一个归一化：</p>
+<script type="math/tex; mode=display">
+x[n] = \frac{x[n]w\times w}{w^2}=\frac{x[n]w^2}{w^2}</script><p>w^2就是我们的累加归一化因子，<u>至于这里为什么是平方，分子为什么又加了一次窗，不具体展开</u>，只需要记住ISTFT的流程大概为：</p>
+<ul>
+<li>当前STFT帧进行IFFT</li>
+<li>结果乘一个窗函数</li>
+<li>时域累加</li>
+<li>归一化因子w^2做相同累加</li>
+<li>不会再有重合的地方进行归一化，输出</li>
+</ul>
+<h1 id="能量谱与功率谱"><a href="#能量谱与功率谱" class="headerlink" title="能量谱与功率谱"></a>能量谱与功率谱</h1><p>感觉没啥好说的，能量谱分析能量有限信号（冲击、单个脉冲等），功率谱（密度）则分析功率有限信号（大多数信号，包括平稳信号、周期信号等），因为功率谱会对能量除以时间T，因此<strong>更稳定</strong></p>
+<h1 id="倍频程分析"><a href="#倍频程分析" class="headerlink" title="倍频程分析"></a>倍频程分析</h1><h2 id="频率比例关系"><a href="#频率比例关系" class="headerlink" title="频率比例关系"></a>频率比例关系</h2><p>在倍频程分析中，相邻频带的频率呈指数比例关系。对于 <strong>1/n倍频程</strong>，其频率比例因子 G 定义为：</p>
+<script type="math/tex; mode=display">
+G = 2^{\frac1 n}</script><p>对于常见的1/3倍频程，G约为1.2599</p>
+<h2 id="中心频率与截至频率"><a href="#中心频率与截至频率" class="headerlink" title="中心频率与截至频率"></a>中心频率与截至频率</h2><p>对于不同的倍频程关系，在数学上，根据如下关系定义其<strong>滤波器的<u>中心频率</u></strong>：</p>
+<script type="math/tex; mode=display">
+f_{c(i+1)} = f_{c(i)} \cdot 2^{1/n}= f_{c(i)} \cdot G</script><p>国际和国标均已规定了各频程中心定律</p>
+<p>由滤波器的截止频率定义：</p>
+<script type="math/tex; mode=display">
+\sqrt{f_1 \cdot f_2} = f_c</script><p>上下限的<strong><u>截止频率</u></strong>可以直接通过中心频率乘除<strong>倍频比例的1/2指数倍</strong>得到：</p>
+<script type="math/tex; mode=display">
+f_1 = \frac{f_c}{G^{1/2}} ,f_2 = f_c \cdot 2^{G^{1/2}}</script><p>可以看出当倍频程确定时，仅中心频率影响截止频率大小。由于中心频率一直在增大，因此越高频的倍频程滤波器，其<strong>带宽就越大</strong>，由上述公式可以得到带宽：</p>
+<script type="math/tex; mode=display">
+\Delta f = f_2 - f_1 = f_c(G^{1/2} - G^{-1/2})</script><p>并且<strong>带宽与中心频率的比例是固定的</strong></p>
+<p>综上，对于各频程关系，其中心频率和带宽都有严格的标准（也就是写死的），只用知道其对低频分的更细，高频滤波器则更加稀疏且宽大</p>
+<h2 id="应用于傅里叶变换"><a href="#应用于傅里叶变换" class="headerlink" title="应用于傅里叶变换"></a>应用于傅里叶变换</h2><p>对于FFT得到的线性频率（离散值），<strong>直接将每个频率点与当前频程频带（滤波器范围）对应，直接对频带内能量求和（对于连续值则是功率求积分），即可得到倍频程谱图</strong></p>
+<h1 id="Mel频谱"><a href="#Mel频谱" class="headerlink" title="Mel频谱"></a>Mel频谱</h1><p>Mel 尺度（Mel Scale）在 STFT（短时傅里叶变换）的<strong>基础上</strong>核心解决了一个问题：计算机频率与人类听觉感知的非线性对应关系。STFT 得到的是<strong>线性频率</strong>谱，而 Mel 尺度将其转换为了<strong>仿生频率</strong>谱（低频放大，高频压缩）。</p>
+<p>其主要计算流程如下：</p>
+<ul>
+<li><p>使用对数映射对FFT的线性频率重新取值：</p>
+<script type="math/tex; mode=display">
+m = 2595 \log_{10}(1 + \frac{f}{700})</script></li>
+<li><p><strong>根据上一步得到的mel频率取值m</strong>，设计一组三角滤波器。该滤波器会：</p>
+<ul>
+<li>引入带宽变化，低频区域的滤波器频率覆盖范围窄，且密集，有利于放大低频区的细节与变化。高频区则相反</li>
+<li>能量加权，每个滤波器对其对应覆盖范围内的STFT功率谱进行加权求和，压缩FFT频点，并且可以减少随机噪声的影响</li>
+</ul>
+</li>
+<li><p>将滤波器用于STFT的结果</p>
+</li>
+<li><p>动态范围压缩，对功率谱的幅值取对数，放大低频</p>
+</li>
+</ul>
+<p><u><strong>mel的核心就是通过一组三角滤波器（其数量就等于最终mel频率点数）对STFT进行再加工，放大低频</strong></u></p>
+<h2 id="与倍频程的区别"><a href="#与倍频程的区别" class="headerlink" title="与倍频程的区别"></a>与倍频程的区别</h2><p>都采用了“<strong>低频精细、高频粗糙”</strong>的非线性分段思想，但它们的出发点、数学定义以及应用领域有本质区别。</p>
+<ul>
+<li>定义差别：倍频程基于明确的数学规律（对数频率），而mel尺度是基于心理声学实验数据得到的</li>
+<li>滤波器设计：mel尺度的<strong>三角滤波器是有重叠的</strong>，因此在人耳听觉范围内（20Hz-20kHz），其有更多的通道</li>
+</ul>
+<p>综上，mel适合捕捉语音细节，而倍频程适合分析环境噪声、设备振动等全频带任务</p>
+<h1 id="拉普拉斯变换"><a href="#拉普拉斯变换" class="headerlink" title="拉普拉斯变换"></a>拉普拉斯变换</h1><p>傅里叶变换具有一个很大的局限性，即其要求信号具有绝对可积性，这导致了很多在无穷处不收敛的函数不能使用傅里叶变换。</p>
+<p>“这点难度当然拿不到聪明的数学家们，他们想到了一个绝佳的主意：把不满足绝对的可积的函数<strong>乘以一个快速衰减的函数</strong>，这样在趋于无穷 时原函数也衰减到零了，从而满足绝对可积。”</p>
+<p>因此，在傅里叶变换的基础上：</p>
+<script type="math/tex; mode=display">
+X(\omega)= \int_{0}^{\infty} x(t)e^{-σt} e^{-j\omega t} \, dt</script><p>为保证函数的衰减性，将时间轴缩减到正半轴（实际上我们也不关心负半轴）</p>
+<p>将其整理即可得到拉普拉斯变换的数学定义式：</p>
+<script type="math/tex; mode=display">
+s=σ+j\omega</script><script type="math/tex; mode=display">
+X(s)= \int_{0}^{\infty} x(t)e^{-st} \, dt</script><p>但是拉普拉斯变换的作用远不止对信号进行分析，其对绝对可积性限制的突破使其可以用于更多的函数（但其仍要求积分收敛），<strong>因此可以利用拉氏变换及其性质求解时域上的复杂的微分方程</strong></p>
+<h2 id="性质-1"><a href="#性质-1" class="headerlink" title="性质"></a>性质</h2><ul>
+<li><p>线性性</p>
+<p>同傅里叶变换</p>
+</li>
+<li><p><strong>微分性：</strong></p>
+<script type="math/tex; mode=display">
+\frac{dx(t)}{dt} \Leftrightarrow sX(s)-x(0^-)</script></li>
+<li><p><strong>积分性：</strong></p>
+<script type="math/tex; mode=display">
+\int_0^tx(t)dt \Leftrightarrow \frac{X(s)}{s}</script></li>
+<li><p>时移性：</p>
+<script type="math/tex; mode=display">
+x(t−t_0) \Leftrightarrow e^{-st_0}X(s)</script></li>
+<li><p>频移性：</p>
+<script type="math/tex; mode=display">
+e^{a t}x(t) \Leftrightarrow X(s-a)</script></li>
+</ul>
+<h1 id="小波变换"><a href="#小波变换" class="headerlink" title="小波变换"></a>小波变换</h1><p>傅里叶变换的核心是使用不同频率的<strong>无限延伸</strong>正弦波与信号进行<strong>相关计算</strong>，这就导致其<strong>无法反映时域上的变化</strong>，因此不适用于分析非平稳信号（例如：一段音乐里，高音 C 只出现在第 3 秒，傅里叶变换能告诉你“有高音 C”，但它没法告诉你“在第 3 秒”）</p>
+<p>为了解决这个问题，人们先发明了 <strong>短时傅里叶变换 (STFT)</strong>，但 STFT 的窗口大小是固定的。<strong>窗口太窄，频率看不准；窗口太宽，时间看不准。</strong>这就是所谓的“海森堡测不准原理”在信号处理中的体现。</p>
+<p>而小波变换巧妙地避开了固定窗口的尴尬。它的核心思想是：<strong>对高频信号用窄窗口（看清时间），对低频信号用宽窗口（看清频率）。：</strong></p>
+<script type="math/tex; mode=display">
+W_{a,b} = \int_{-\infty}^{\infty} f(t) \frac{1}{\sqrt{a}} \psi^* \left( \frac{t-b}{a} \right) dt</script><p>由公式可以看出，其将傅里叶变换中的无限长度正弦波替换为了一个小波，相比于傅里叶的单一变量ω，该小波<strong>有两个控制变量</strong>：</p>
+<ul>
+<li><p><strong>尺度 a (Scale)：</strong> 控制小波的“胖瘦”。a越小，小波越窄（对应高频）；a 越大，小波越宽（对应低频）。</p>
+</li>
+<li><p><strong>位移 b(Translation)：</strong> 控制小波在时间轴上的移动，决定你<strong>观察哪一段信号</strong>。</p>
+</li>
+</ul>
+<p>由小波原理即可知道小波输出的尺度图（Scalogram）是一个多分辨率图，与STFT输出的频谱图相比：</p>
+<ul>
+<li><p><strong>STFT：</strong> 时频格点是大小一致的方块。</p>
+</li>
+<li><p><strong>小波变换：</strong> 高频区方块“瘦长”（<strong>时间分辨率高</strong>，即更易看清时间变化），低频区方块“矮胖”（<strong>频率分辨率高</strong>，即更易看清频率成分）。</p>
+</li>
+</ul>
+<h1 id="共振解调（时域包络分析）"><a href="#共振解调（时域包络分析）" class="headerlink" title="共振解调（时域包络分析）"></a>共振解调（时域包络分析）</h1><p>当信号中存在固定频率的微弱脉冲时，直接看频谱（FFT）会被环境噪声和低频振动淹没。可以通过<strong>解调</strong>其引发的<strong>高频共振载波</strong>来提取该微弱脉冲的特征。对于包络分析，其核心逻辑是：</p>
+<p><u>利用高频共振作为“载波”，通过提取该载波的<strong>振幅变化</strong>（包络），还原出低频的冲击特征。</u></p>
+<p>包络分析由以下几个步骤组成：</p>
+<h2 id="1-带通滤波"><a href="#1-带通滤波" class="headerlink" title="1.带通滤波"></a>1.带通滤波</h2><p>使用滤波的原因是要尽可能地消除无关低频振动和高频随机噪声的影响。通常使用<strong>谱峭度 (Spectral Kurtosis/Kurtogram)</strong> 来自动寻找信噪比最高的频段进行带通提取。</p>
+<h2 id="2-希尔伯特变换（核心）"><a href="#2-希尔伯特变换（核心）" class="headerlink" title="2.希尔伯特变换（核心）"></a>2.希尔伯特变换（核心）</h2><script type="math/tex; mode=display">
+\hat{x}(t) = \mathcal{H}[x(t)] = \frac{1}{\pi} \int_{-\infty}^{\infty} \frac{x(\tau)}{t - \tau} d\tau</script><p>希尔伯特变换相当于一个全通滤波器，它保持信号幅度不变，但将所有频率成分的相位<strong>平移了 -90°</strong>。</p>
+<p>那么这有什么用呢？</p>
+<p>我们再回到欧拉公式：</p>
+<script type="math/tex; mode=display">
+e^{\mathrm{j}\omega_{0}t} = \cos \omega_{0}t + \mathrm{j} \sin \omega_{0}t</script><p>这个公式说明，复指数信号可以表示成一个实数信号和一个虚数信号的和的形式。而且，这个实部和虚部是有关系的，一个是cos，一个是sin，<strong><u>两者相差pi/2，也就是相位相差90°</u></strong></p>
+<p>也就是说，在使用希尔伯特变换之后，我们就可以构造一个解析信号：</p>
+<script type="math/tex; mode=display">
+z(t) = x(t) + j\hat{x}(t)</script><p>该信号可以被表示为：</p>
+<script type="math/tex; mode=display">
+z(t) = A(t) e^{j\phi(t)}</script><p>此时，我们就获得了t时刻包络信号的<strong>瞬时幅度</strong>和<strong>瞬时相位</strong></p>
+<h2 id="提取包络线，计算时域包络谱"><a href="#提取包络线，计算时域包络谱" class="headerlink" title="提取包络线，计算时域包络谱"></a>提取包络线，计算时域包络谱</h2><p>包络线其实就是信号时域上的幅值连线：</p>
+<script type="math/tex; mode=display">
+E(t) = |z(t)| = \sqrt{x(t)^2 + \hat{x}(t)^2}</script><p>该连线消除了高频载波的震荡，只保留了<strong>随时间缓慢变化的信号外壳。</strong></p>
+<p>对提取出的包络信号E(t)去除直流分量后进行<strong>傅里叶变换</strong>即可得到包络谱，根据以上分析，我们不难看出<strong>包络解调的优势就是可以观察到信号中的微弱、低频、冲击信号</strong>（低频解调），也就是说对于平稳信号，通常不需要该操作</p>
+<h1 id="倒频分离（频域包络分析）"><a href="#倒频分离（频域包络分析）" class="headerlink" title="倒频分离（频域包络分析）"></a>倒频分离（频域包络分析）</h1><p>首先，倒频的存在目的是为了分离激励源（高频载波）和系统响应（低频调制信号），和希尔伯特变换存在相似的地方。</p>
+<p><u><strong>希尔伯特变换是提取的时域包络</strong>，而倒频则是将频谱中的缓慢变化部分和快速振荡部分分开，也就是<strong>提取频域上的包络的频率</strong></u></p>
+<p>在物理世界中，我们观测到的信号 y(t)$往往是<strong>激励源</strong> e(t)（如声带振动）与<strong>系统响应</strong> h(t)（如口腔声道形状）的<strong>卷积</strong>：</p>
+<script type="math/tex; mode=display">
+y(t) = e(t) * h(t)</script><p>在频域中，卷积变成了乘法：</p>
+<script type="math/tex; mode=display">
+|Y(f)| = |E(f)| \cdot |H(f)|</script><p>如果我们想把两者分开，直接相减是不可能的。但通过<strong>取对数</strong>，乘法变成了加法：</p>
+<script type="math/tex; mode=display">
+\log|Y(f)| = \log|E(f)| + \log|H(f)|</script><ul>
+<li><strong>低倒谱分量（Low-quefrency）</strong>：对应log|H(f)|，即频谱的缓慢变化部分（包络），代表声道形状或机械结构。</li>
+<li><strong>高倒谱分量（High-quefrency）</strong>：对应 log|E(f)|，即频谱的快速振荡部分，代表基音频率或周期性冲击。</li>
+</ul>
+<p>通过取对数，频谱中的低频分量和高频分量就变成了加性关系，此时再进行IFFT后，我们就得到了倒频谱，<strong>倒频谱描述的是频谱中缓慢变化成分和振荡成分<u>所对应的频率</u></strong>，因此我们对倒频进行滤波即可分开低频区和高频区</p>
+<h2 id="Fbank"><a href="#Fbank" class="headerlink" title="Fbank"></a>Fbank</h2><p>Fbank其实就是上式中的频谱<strong>在mel尺度</strong>下的对数结果，<strong>其将频域转换为了加性结构，包含了频域包络和高频振荡的波形结构</strong>（倒频则是这个波形结构的频率值）</p>
+<h2 id="MFCC"><a href="#MFCC" class="headerlink" title="MFCC"></a>MFCC</h2><p>现在语音识别中常用的MFCC就是基于梅尔频谱的倒频谱</p>
+<p>在得到梅尔尺度上的频谱后：</p>
+<ul>
+<li><p>对每个滤波器能量取对数（这一步得到的是Fbank特征，也是一种可以直接用的特征）</p>
+</li>
+<li><p>离散余弦变换DCT：将对数频域特征<strong>转换到倒频域</strong>上</p>
+<script type="math/tex; mode=display">
+C[k]=\sum_{n=0}^{N-1}x[n]cos(\frac {\pi}{N}(n+\frac 1 2)k)</script><p>为什么不像倒频一样用ifft？因为经过 Mel Filter Bank 后，我们已经<strong>不是完整的、均匀线性频率采样的频谱</strong>，而DCT 非常适合对这种离散的 Log-Mel 能量进行压缩和去相关（可以理解成两种“压缩频谱的方法”。</p>
+<p><strong><u>离散余弦变换理解：类似傅里叶变换，傅里叶变换是投影到多组复数正交基上，DCT是投影到多组不同频的余弦基上</u></strong></p>
+</li>
+<li><p>保留低维：去掉倒频域的0阶系数和高频细节，<strong>保留低频包络信息</strong></p>
+</li>
+</ul>
+<h1 id="均值、方差与能量等声音信号量纲问题"><a href="#均值、方差与能量等声音信号量纲问题" class="headerlink" title="均值、方差与能量等声音信号量纲问题"></a>均值、方差与能量等声音信号量纲问题</h1><p>空气中真实声压信号：Pa；麦克风输出：电压V；经过ADC后得到的数字信号：无量纲</p>
+<p>声音信号中，<strong><u>均值</u></strong>代表直流偏置（可以理解为直流信号偏离0的量，直流分量本身没有太大价值，一般是看麦克风硬件出没出什么故障），声音信号通常近似零均值，因为波形是围绕0上下振荡的；而<strong><u>方差</u></strong>则是信号围绕均值波动的程度，因此在理想的0均值条件下，方差=均方值，也就是<strong><u>平均功率</u></strong>（注意不是能量，离散信号一般都要转换为功率）</p>
+<p>信噪比：（功率比，均方值声压）</p>
+<script type="math/tex; mode=display">
+SNR=10log_{10}\frac{P_s}{P_n}</script><p>如果是幅值/电压比：(1/n被约去)</p>
+<script type="math/tex; mode=display">
+SNR =10log_{10}\frac{P_s}{P_n} =10 log_{10}\frac{A_s^2}{A_n^2}=20 log_{10}\frac{A_s}{A_n}</script><p>因为声压级：</p>
+<script type="math/tex; mode=display">
+L_p=20log10\frac{A_s}{A_0}</script><p>所以声压级之差刚好就是SNR</p>
+<p>对于语音增强，还有一个常用的指标是SI-SNR，对于该指标，我们首先计算增强输出在clean上的投影：</p>
+<script type="math/tex; mode=display">
+s_t=\frac{\hat s ·s}{||s||^2}s</script><p>此时我们就可以得到一个尺度不变信噪比：</p>
+<script type="math/tex; mode=display">
+SI-SNR=10log_{10}\frac {||s_t||^2}{||\hat s - s_t||^2}</script><p>SI-SNR的核心是不惩罚整体的增益变换，而只关心波形，更适合强噪声下的评估</p>
+
+      
+    </div>
+
+    
+    
+    
+      <footer class="post-footer">
+        <div class="post-eof"></div>
+      </footer>
+  </article>
+  
+  
+  
+
+      
+  
+  
+  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2025/10/17/robo-chapter3/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/zoe.gif">
+      <meta itemprop="name" content="dhk">
+      <meta itemprop="description" content="记录一些学习日常">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="小董的BLOG">
+    </span>
+      <header class="post-header">
+        <h2 class="post-title" itemprop="name headline">
+          
+            <a href="/2025/10/17/robo-chapter3/" class="post-title-link" itemprop="url">正逆运动学</a>
+        </h2>
+
+        <div class="post-meta">
+		  
+		  
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-calendar"></i>
+              </span>
+              <span class="post-meta-item-text">发表于</span>
+
+              <time title="创建时间：2025-10-17 10:38:10" itemprop="dateCreated datePublished" datetime="2025-10-17T10:38:10+08:00">2025-10-17</time>
+            </span>
+              <span class="post-meta-item">
+                <span class="post-meta-item-icon">
+                  <i class="far fa-calendar-check"></i>
+                </span>
+                <span class="post-meta-item-text">更新于</span>
+                <time title="修改时间：2025-10-22 10:42:05" itemprop="dateModified" datetime="2025-10-22T10:42:05+08:00">2025-10-22</time>
+              </span>
+
+          
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+      
+          <h1 id="四个连杆参数"><a href="#四个连杆参数" class="headerlink" title="四个连杆参数"></a>四个连杆参数</h1><ul>
+<li><p>连杆本身</p>
+<ul>
+<li><p>连杆长度a：首尾两关节轴线距离（当两轴不平行时，公垂线只有一条）</p>
+</li>
+<li><p>扭转角α：首尾两关节轴线夹角（投影到同一平面）</p>
+</li>
+</ul>
+</li>
+<li><p>连杆连接（关节）</p>
+<ul>
+<li>连杆偏距d_i：关节i处，连杆i偏离i-1的距离</li>
+<li>关节角θ_i：关节i处，连杆i与i-1的夹角</li>
+</ul>
+</li>
+</ul>
+<p>对于转动关节，除<strong>关节角</strong>外，其他参数不变；对于移动关节，除<strong>偏距</strong>外其他参数不变</p>
+<p><u><strong>理解：将一个转动关节想象为圆柱，垂直于圆柱侧面的为连杆长度a，它的转角为关节角θ；沿着圆柱轴线的为偏距d；控制圆柱初始位姿的为扭转角α</strong></u></p>
+<h1 id="正运动学"><a href="#正运动学" class="headerlink" title="正运动学"></a>正运动学</h1><p>已知机器人各连杆参数，求末端位姿。</p>
+<p>对于机器人的两个连杆之间的变换，由四个连杆参数决定；而连杆长度a和连杆转角α由机械系统决定，不是变量，根据关节类型的不同，对于任意机器人，<strong>这个坐标系变换都是只有一个变量的函数</strong></p>
+<p>因此对于机器人末端执行器坐标系{N}相对于坐标系{0}的变换矩阵为：</p>
+<script type="math/tex; mode=display">
+^0_NT=^0_1T^1_2T^2_3T...^{N-1}_NT</script><h2 id="DH参数法（改进）"><a href="#DH参数法（改进）" class="headerlink" title="DH参数法（改进）"></a>DH参数法（改进）</h2><p>对于每个连杆的坐标系，通常选择轴线方向为Z轴，X轴沿着连杆方向（当连杆长度为0时，X轴垂直于Z_{i-1}和Zi的平面），根据右手定律确定Y轴。在改进DH参数法中，坐标系{i}与关节i固连</p>
+<p>因此，当我们要求解连杆i-1到连杆i的变换时（也就是{i-1}到{i}的变换），需要：</p>
+<ul>
+<li>a_{<strong>i-1</strong>}</li>
+<li>α_{<strong>i-1</strong>}</li>
+<li>d_i</li>
+<li>θ_i</li>
+</ul>
+<p>其中a和α表示连杆信息，d和θ表示关节信息</p>
+<p>在改进DH参数下，<strong>每个坐标系（连杆）之间的变换矩阵又包括了一个变量矩阵和三个常量矩阵的乘积</strong>，其通用形式可表示为：</p>
+<script type="math/tex; mode=display">
+^{i-1}_iT = 
+\begin{bmatrix}
+\cos\theta_i & -\sin\theta_i & 0 & a_{i-1} \\
+\sin\theta_i \cos\alpha_{i-1} & \cos\theta_i \cos\alpha_{i-1} & -\sin\alpha_{i-1} & -d_i \sin\alpha_{i-1} \\
+\sin\theta_i \sin\alpha_{i-1} & \cos\theta_i \sin\alpha_{i-1} & \cos\alpha_{i-1} & d_i \cos\alpha_{i-1} \\
+0 & 0 & 0 & 1
+\end{bmatrix}</script><p>注：标准DH和改进DH的变换矩阵不同</p>
+<h2 id="易混淆点"><a href="#易混淆点" class="headerlink" title="易混淆点"></a>易混淆点</h2><p>对于改进DH，坐标系{i}是<strong>固定在连杆i</strong>上，而不是关节i，因为坐标系用于连杆之间的坐标变换，包含了连杆本身带来的变换（a与α）与关节带来的变换（d与θ），说到底，可以直接忘记关节的概念，毕竟变换都是指连杆间的变换</p>
+<h2 id="坐标系标准命名"><a href="#坐标系标准命名" class="headerlink" title="坐标系标准命名"></a>坐标系标准命名</h2><ul>
+<li>基坐标系：机器人的基座{B}</li>
+<li>工作台坐标系：机器人工作台的坐标系{S}，可以是桌子、地面上某个通用坐标系，常根据基坐标系确定</li>
+<li>腕部坐标系：末端连杆轴的坐标系{W}</li>
+<li>工具坐标系：机器人末端坐标系{T}</li>
+<li>目标坐标系：对机器人夹持的物件等的坐标系描述{G}</li>
+</ul>
+<h1 id="逆运动学"><a href="#逆运动学" class="headerlink" title="逆运动学"></a>逆运动学</h1><p>已知机器人末端<strong>位姿</strong>，求各连杆偏距or关节角。该问题可分为两步：（1）求出腕部坐标系{W}相对于基坐标{B}的变换矩阵；（2）应用逆运动学求解关节角</p>
+<h2 id="工作空间描述"><a href="#工作空间描述" class="headerlink" title="工作空间描述"></a>工作空间描述</h2><p>在进行逆运动学求解之前，我们首先需要讨论解的存在性，即机器人是否能够达到期望位姿，而这取决于机器人的工作空间，而确定工作空间的方法就是给出{W}的坐标系表达式，一个含有n个变量的函数</p>
+<p>当已知目标点</p>
+<script type="math/tex; mode=display">
+^BP_{P_{org}}=\begin{bmatrix}x_p \\y_p\\z_p \end{bmatrix}</script><p>则可通过求解{P}各轴在{B}下的坐标以得到{P}的坐标系表示：（旋转矩阵的定义）</p>
+<script type="math/tex; mode=display">
+^B_PT=\begin{bmatrix}^B\hat{X}_P &^B\hat{Y}_P &^B \hat{Z}_P & ^BP_{p_{org}}\\
+0 & 0 & 0 & 1\end{bmatrix}</script><p>而对于轴矢量的求解，通常要结合实际情况与叉乘</p>
+<p>因此，任何不满足该工作空间的{W}均在机器人工作空间之外</p>
+<p>（看的不是很懂，目前感觉影响不大）</p>
+<h2 id="代数法求解逆运动学"><a href="#代数法求解逆运动学" class="headerlink" title="代数法求解逆运动学"></a>代数法求解逆运动学</h2><p>利用正运动学方程，通过代数变换（如移项、三角恒等式等）直接求解关节变量。适用于平面、少自由度机器人逆运动学求解</p>
+<p>对于一个三连杆平面机器人，当已知除θ外其他连杆参数时，可以根据坐标轴矢量得到{W}的正运动学函数，（假设{W}就在连杆3的关节处，目标点在{W}上），因此当给定目标点位姿时，可以得到以下方程：</p>
+<script type="math/tex; mode=display">
+\begin{bmatrix}
+c_{123} & -s_{123} & 0.0 & l_1c_1 + l_2c_{12} \\
+s_{123} & c_{123} & 0.0 & l_1s_1 + l_2s_{12} \\
+0.0 & 0.0 & 1.0 & 0.0 \\
+0 & 0 & 0 & 1
+\end{bmatrix}=
+\begin{bmatrix}
+c_{\phi} & -s_{\phi} & 0.0 & x \\
+s_{\phi} & c_{\phi} & 0.0 & y \\
+0.0 & 0.0 & 1.0 & 0.0 \\
+0 & 0 & 0 & 1
+\end{bmatrix}</script><p>其中Φ，x，y，l_1，l_2为已知值。即根据四个非线性方程求解三个未知数，因此可以得到所有可能解</p>
+<p>（将方程两边平方相加，消去θ₁，利用余弦定理直接求解θ₂，再反求θ₁，最后用arctan求Φ，减去θ₁，θ₂得到θ3）</p>
+<h2 id="几何法求解逆运动学"><a href="#几何法求解逆运动学" class="headerlink" title="几何法求解逆运动学"></a>几何法求解逆运动学</h2><p>即通过三角函数进行几何分析求各角度，与代数法本质相同，不再详细展开</p>
+<h2 id="数值法求解逆运动学"><a href="#数值法求解逆运动学" class="headerlink" title="数值法求解逆运动学"></a>数值法求解逆运动学</h2><p>使用迭代数值求解，这里暂时不深究，需要时再扩充</p>
+
+      
+    </div>
+
+    
+    
+    
+      <footer class="post-footer">
+        <div class="post-eof"></div>
+      </footer>
+  </article>
+  
+  
+  
+
+      
+  
+  
+  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
     <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2025/10/14/robo-chapter2/">
 
     <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
@@ -333,410 +806,9 @@ R_z(30)R_x(30) \neq R_x(30)R_z(30)</script>
   
   
 
-      
-  
-  
-  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
-    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2025/10/13/simulink-base/">
-
-    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
-      <meta itemprop="image" content="/images/zoe.gif">
-      <meta itemprop="name" content="dhk">
-      <meta itemprop="description" content="记录一些学习日常">
-    </span>
-
-    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
-      <meta itemprop="name" content="小董的BLOG">
-    </span>
-      <header class="post-header">
-        <h2 class="post-title" itemprop="name headline">
-          
-            <a href="/2025/10/13/simulink-base/" class="post-title-link" itemprop="url">simulink基础</a>
-        </h2>
-
-        <div class="post-meta">
-		  
-		  
-            <span class="post-meta-item">
-              <span class="post-meta-item-icon">
-                <i class="far fa-calendar"></i>
-              </span>
-              <span class="post-meta-item-text">发表于</span>
-
-              <time title="创建时间：2025-10-13 14:49:28" itemprop="dateCreated datePublished" datetime="2025-10-13T14:49:28+08:00">2025-10-13</time>
-            </span>
-              <span class="post-meta-item">
-                <span class="post-meta-item-icon">
-                  <i class="far fa-calendar-check"></i>
-                </span>
-                <span class="post-meta-item-text">更新于</span>
-                <time title="修改时间：2025-10-21 16:05:40" itemprop="dateModified" datetime="2025-10-21T16:05:40+08:00">2025-10-21</time>
-              </span>
-
-          
-
-        </div>
-      </header>
-
-    
-    
-    
-    <div class="post-body" itemprop="articleBody">
-
-      
-          <h1 id="常规模块"><a href="#常规模块" class="headerlink" title="常规模块"></a>常规模块</h1><h2 id="信号"><a href="#信号" class="headerlink" title="信号"></a>信号</h2><ul>
-<li>正弦波 sine wave</li>
-<li>阶跃信号 step</li>
-<li>斜坡信号 ramp</li>
-<li>常量 constant</li>
-</ul>
-<h2 id="运算"><a href="#运算" class="headerlink" title="运算"></a>运算</h2><ul>
-<li>平方根：square root</li>
-<li>相减：subtract</li>
-<li>相加：add</li>
-<li>两值相乘：product</li>
-<li>增益 Gain</li>
-</ul>
-<h2 id="逻辑"><a href="#逻辑" class="headerlink" title="逻辑"></a>逻辑</h2><ul>
-<li>与0比较：compare to zero<ul>
-<li>更通用：compre to contrast</li>
-</ul>
-</li>
-<li>逻辑门：and or not</li>
-<li>条件：switch</li>
-</ul>
-<h2 id="信号导入"><a href="#信号导入" class="headerlink" title="信号导入"></a>信号导入</h2><ul>
-<li>signal editor</li>
-</ul>
-<h2 id="函数模块"><a href="#函数模块" class="headerlink" title="函数模块"></a>函数模块</h2><p>Matlab function模块</p>
-<figure class="highlight matlab"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line"><span class="function"><span class="keyword">function</span> <span class="params">[power,v]</span> = <span class="title">fcn</span><span class="params">(deltaH)</span> %首先先定义输出与输入，可定义多个输入输出，多个输入：<span class="title">fcn</span><span class="params">(x1,x2)</span></span></span><br><span class="line"></span><br><span class="line">Cp = <span class="number">0.35</span>; </span><br><span class="line">rho = <span class="number">1000</span>; </span><br><span class="line">A = <span class="built_in">pi</span>*<span class="number">10</span>^<span class="number">2</span>; </span><br><span class="line">g = <span class="number">9.81</span>; </span><br><span class="line"></span><br><span class="line"><span class="comment">%具体函数，左侧为输出，右侧为包含输入变量的计算</span></span><br><span class="line">power = <span class="number">0.5</span>*Cp*rho*A*(<span class="number">2</span>*g*<span class="built_in">abs</span>(deltaH))^(<span class="number">3</span>/<span class="number">2</span>);</span><br><span class="line">v = <span class="built_in">sqrt</span>(<span class="number">2</span>*g*<span class="built_in">abs</span>(deltaH));</span><br></pre></td></tr></table></figure>
-<h2 id="离散系统"><a href="#离散系统" class="headerlink" title="离散系统"></a>离散系统</h2><ul>
-<li><p>延迟：unit delay，接受一个输入信号并在指定的采样时间内保持其值</p>
-<p>当步长为-1或等于输入信号采样时间时，则模块在t时刻输出t-1时刻信号</p>
-<p>当步长为其他固定值时，对信号进行重采样，并在t步输出原信号的t-1</p>
-<p>对于该信号，通常先确定输出再确定输入，如果容易晕，就先写出输入输出是什么再进行连接</p>
-</li>
-</ul>
-<h2 id="连续系统"><a href="#连续系统" class="headerlink" title="连续系统"></a>连续系统</h2><ul>
-<li><p>积分：integrator，对连续信号求积分</p>
-<p><code>1/s</code>代表了在s域上的传递函数，有拉普拉斯变换积分特性可知，积分操作的输出/输入在s域上为1/s</p>
-<p>对于动态建模系统，记得在模块中添加初始条件</p>
-<p>对于微分方程的建模：</p>
-<ul>
-<li>先将最高阶导数单独放在方程左侧</li>
-<li>确定方程所需积分模块数量</li>
-<li>构建方程左边，将最终输出连接至第一个积分模块</li>
-<li>设定初始条件</li>
-</ul>
-</li>
-</ul>
-<h2 id="其他"><a href="#其他" class="headerlink" title="其他"></a>其他</h2><ul>
-<li>打印信号值 display</li>
-<li>信号可视化（示波器） scope</li>
-</ul>
-<h1 id="操作"><a href="#操作" class="headerlink" title="操作"></a>操作</h1><ul>
-<li>创建分支：按住ctrl</li>
-<li>翻转模块方向：ctrl+i</li>
-</ul>
-
-      
-    </div>
-
-    
-    
-    
-      <footer class="post-footer">
-        <div class="post-eof"></div>
-      </footer>
-  </article>
-  
-  
-  
-
-      
-  
-  
-  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
-    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2025/10/05/DL-optimize/">
-
-    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
-      <meta itemprop="image" content="/images/zoe.gif">
-      <meta itemprop="name" content="dhk">
-      <meta itemprop="description" content="记录一些学习日常">
-    </span>
-
-    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
-      <meta itemprop="name" content="小董的BLOG">
-    </span>
-      <header class="post-header">
-        <h2 class="post-title" itemprop="name headline">
-          
-            <a href="/2025/10/05/DL-optimize/" class="post-title-link" itemprop="url">神经网络的优化手段</a>
-        </h2>
-
-        <div class="post-meta">
-		  
-		  
-            <span class="post-meta-item">
-              <span class="post-meta-item-icon">
-                <i class="far fa-calendar"></i>
-              </span>
-              <span class="post-meta-item-text">发表于</span>
-
-              <time title="创建时间：2025-10-05 15:19:37" itemprop="dateCreated datePublished" datetime="2025-10-05T15:19:37+08:00">2025-10-05</time>
-            </span>
-              <span class="post-meta-item">
-                <span class="post-meta-item-icon">
-                  <i class="far fa-calendar-check"></i>
-                </span>
-                <span class="post-meta-item-text">更新于</span>
-                <time title="修改时间：2026-04-07 19:05:50" itemprop="dateModified" datetime="2026-04-07T19:05:50+08:00">2026-04-07</time>
-              </span>
-
-          
-
-        </div>
-      </header>
-
-    
-    
-    
-    <div class="post-body" itemprop="articleBody">
-
-      
-          <h1 id="网络优化"><a href="#网络优化" class="headerlink" title="网络优化"></a>网络优化</h1><p>网络优化可以从以下四个方向展开：</p>
-<ul>
-<li>使用更有效的优化算法</li>
-<li>使用更好的参数初始化、数据预处理方法</li>
-<li>修改网络结构（激活函数、残差连接、归一化）</li>
-<li>使用更好的超参数优化方法</li>
-</ul>
-<h1 id="优化算法"><a href="#优化算法" class="headerlink" title="优化算法"></a>优化算法</h1><h2 id="正则化"><a href="#正则化" class="headerlink" title="正则化"></a>正则化</h2><p>正则化（Regularization） 是一种通过在模型<strong>损失函数中引入额外约束</strong>，来<strong>抑制过拟合</strong>（Overfitting）并提高模型泛化能力的技术</p>
-<h3 id="常见的正则化方法"><a href="#常见的正则化方法" class="headerlink" title="常见的正则化方法"></a>常见的正则化方法</h3><p>这些正则化的目的大多都是为了<strong>让部分权重变为0或非常小</strong>，保留关键特征</p>
-<h4 id="1-L1-正则化-Lasso"><a href="#1-L1-正则化-Lasso" class="headerlink" title="(1) L1 正则化 (Lasso)"></a>(1) L1 正则化 (Lasso)</h4><p>在原始损失函数中增加权重绝对值的和</p>
-<ul>
-<li><strong>特点：</strong> 倾向于产生<strong>稀疏权重矩阵</strong>（使许多权重变为 0）。</li>
-<li><strong>用途：</strong> 常用于<strong>特征选择</strong>，自动剔除不重要的特征。</li>
-</ul>
-<h4 id="2-L2-正则化-Ridge-权重衰减"><a href="#2-L2-正则化-Ridge-权重衰减" class="headerlink" title="(2) L2 正则化 (Ridge / 权重衰减)"></a>(2) L2 正则化 (Ridge / 权重衰减)</h4><p>在原始损失函数中增加权重平方的和</p>
-<ul>
-<li><strong>特点：</strong> 倾向于让权重值变得非常小，但不会变为 0。</li>
-<li><strong>用途：</strong> 防止模型对某些特征过度敏感，是最通用的正则化手段。</li>
-</ul>
-<h4 id="3-Dropout-丢弃法"><a href="#3-Dropout-丢弃法" class="headerlink" title="(3) Dropout (丢弃法)"></a>(3) Dropout (丢弃法)</h4><p>在训练过程中，随机让一部分神经元停止工作（输出置为 0）。</p>
-<ul>
-<li><strong>直观理解：</strong> 强迫模型不要过度依赖特定的神经元组合，从而学习到更具鲁棒性的特征。</li>
-</ul>
-<h4 id="4-提前止步-Early-Stopping"><a href="#4-提前止步-Early-Stopping" class="headerlink" title="(4) 提前止步 (Early Stopping)"></a>(4) 提前止步 (Early Stopping)</h4><p>在训练过程中，当验证集上的误差开始上升时（即便训练集误差仍在下降），立即停止训练。</p>
-<h2 id="minibatch与梯度积累"><a href="#minibatch与梯度积累" class="headerlink" title="minibatch与梯度积累"></a>minibatch与梯度积累</h2><p>一般而言，batchsize较大时会获得较稳定的训练结果（因此可以设置较大学习率）。但batchsize会被GPU显存所限制，因此可以通过梯度累积的方式，使用较小的batchsize模拟大batchsize的训练效果：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br></pre></td><td class="code"><pre><span class="line">batch_size = <span class="number">16</span></span><br><span class="line">accumulation_steps = <span class="number">4</span> </span><br><span class="line"><span class="keyword">for</span> i, (inputs, labels) <span class="keyword">in</span> <span class="built_in">enumerate</span>(dataloader):</span><br><span class="line">    <span class="comment"># 前向传播</span></span><br><span class="line">    outputs = model(inputs)</span><br><span class="line">    loss = criterion(outputs, labels)</span><br><span class="line">    loss = loss / accumulation_steps  <span class="comment"># 损失除以累积步数</span></span><br><span class="line">    </span><br><span class="line">    <span class="comment"># 反向传播</span></span><br><span class="line">    loss.backward()</span><br><span class="line">    </span><br><span class="line">    <span class="comment"># 每 accumulation_steps 次更新一次权重</span></span><br><span class="line">    <span class="keyword">if</span> (i + <span class="number">1</span>) % accumulation_steps == <span class="number">0</span>:</span><br><span class="line">        optimizer.step()</span><br><span class="line">        optimizer.zero_grad()</span><br></pre></td></tr></table></figure>
-<p>该代码通过16的batchsize模拟了64batchsize的训练效果，具体其实就是每4个batch才进行一层更新权重。</p>
-<p>对于pytorch，在计算了每个batch中各<strong>样本</strong>的loss后，会对其进行<strong>求均值处理</strong>，因此上述代码一次循环中的loss中包括了16个loss的均值，因此其反向传播计算的梯度也是一个<strong>平均梯度</strong>；而pytorch中，如果不手动对梯度进行清零（zero_grad()），其会自动在得到新梯度时<strong>求和</strong>，因此上述代码需要使用：</p>
-<p><code>loss = loss / accumulation_steps</code></p>
-<p>对每个batch的平均loss根据accumulation_steps再次进行平均处理，最后每4个batch后生成的loss才是batchsize=64时得到的平均loss，其梯度也为4个batch的平均梯度</p>
-<p><strong>如果不进行均值处理，则等同于学习率被放大同等倍数</strong>，会导致训练不稳定</p>
-<h4 id="为什么能降低显存？"><a href="#为什么能降低显存？" class="headerlink" title="为什么能降低显存？"></a>为什么能降低显存？</h4><p>由反向传播的公式我们可以得知，在计算每个参数梯度的过程中，我们需要中间<strong>所有神经元的激活值</strong>（activation），而这些激活值是十分消耗内存的。但我们在计算完梯度过后，就不需要这些激活值了（backward过后会立刻释放这些内存），<strong>因此minibatch就使得原本一次性占用很多的激活值内存被拆分成了多次计算</strong></p>
-<h2 id="batchsize影响"><a href="#batchsize影响" class="headerlink" title="batchsize影响"></a>batchsize影响</h2><p>对于引入了batch进行局部梯度优化的神经网络训练（大多数训练都采取该策略），batchsize越大会令每个batch的梯度方差越小，从而使训练更加稳定，举个例子：</p>
-<p>假设一个针对猫狗的二分类图像识别，当batchsize较小时，一个batch可能大部分由猫组成，而另一个batch可能又大部分由狗组成，这将导致这<strong>两个batch的梯度大概率完全不同，甚至是相反的方向</strong>（由之前对反向传播的推到中可得知某层参数的偏导与之前层的激活函数梯度与该层输入值有关），最终<strong>导致参数更新左右震荡</strong></p>
-<h2 id="学习率调整"><a href="#学习率调整" class="headerlink" title="学习率调整"></a>学习率调整</h2><h3 id="学习率衰减"><a href="#学习率衰减" class="headerlink" title="学习率衰减"></a>学习率衰减</h3><p>无需多言，训练后期为了避免在最优点附近来回震荡，要对学习率进行衰减处理，常见操作有：</p>
-<ul>
-<li>分段衰减</li>
-<li>逆时衰减</li>
-<li>指数衰减</li>
-<li>余弦衰减</li>
-</ul>
-<p>其中逆时、指数衰减呈类exp(-x)形状，余弦衰减呈余弦（0-pi）形状，因此在训练前期前者衰减会大于后者，当然，各衰减方法都有可调参数可具体控制衰减情况，不用过于纠结。</p>
-<h3 id="学习率预热"><a href="#学习率预热" class="headerlink" title="学习率预热"></a>学习率预热</h3><p>由于神经网络在训练最初参数是随机初始化的，因此在刚开始训练时梯度会较大，而学习率最开始也较大，容易出现训练不稳定的情况。因此可以在最初几轮采用较小学习率，让学习率在一定预热回合内逐渐上升为初始学习率。（在SNN中貌似很常用，在常规神经网络中貌似不是很必要）</p>
-<h2 id="梯度估计修正（优化器选择）"><a href="#梯度估计修正（优化器选择）" class="headerlink" title="梯度估计修正（优化器选择）"></a>梯度估计修正（优化器选择）</h2><p>之前我们说到现在大部分神经网络训练都使用batch进行<strong>梯度估计</strong>以代替整个训练集上的真正梯度，这样做会导致每个batch的平均梯度具有一定随机性（与全局最优梯度不一致），因此出现了<strong>许多通过使用一段时间（多个batch）内的平均梯度以代替单个batch梯度的方法</strong>缓解梯度估计的随机性。</p>
-<p><strong><u>这在pytorch中直接体现在使用不同的优化器</u></strong>，这也就是为什么对梯度的管理（除了计算）都是通过优化器类的方法实现(如step，zero_grad)</p>
-<p>而SGD优化器则是直接使用当前batch的估计梯度进行更新，最为简单，但这并不意为着SGD不好，相反，SGD在精细调优后和训练后期可以实现更稳定、精准的效果。</p>
-<p>另一个常见的Adam优化器则使用了<strong>动量法+自适应学习率</strong>的方式进行梯度估计修正，动量法可以考虑到多个batch的平均梯度，降低梯度估计随机性；同时Adam算法使用了自适应学习率，使其在固定学习率下也可以有较好训练效果（但最好还是手动添加一个学习率衰减）</p>
-<h2 id="梯度爆炸问题"><a href="#梯度爆炸问题" class="headerlink" title="梯度爆炸问题"></a>梯度爆炸问题</h2><p>当某次反向传播时梯度突然暴增会导致更新参数时反而远离最优点，因此可以采用一些方法避免：</p>
-<ul>
-<li>梯度裁剪：设置梯度阈值，当超过阈值时按比例缩小至阈值</li>
-<li>使用归一化稳定每一层神经网络的输出</li>
-</ul>
-<h2 id="模型量化"><a href="#模型量化" class="headerlink" title="模型量化"></a>模型量化</h2><p>取自<a target="_blank" rel="noopener" href="https://zhuanlan.zhihu.com/p/1946346577628206809">一文读懂模型量化的核心原理与挑战（入门篇） - 知乎</a></p>
-<p>模型量化的核心思想朴素而又强大：将模型内部那些用于计算和存储的<strong>数字</strong>，从“高精度”格式，转换为“低精度”格式，从而<strong>缩小模型尺寸</strong>，降低显存占用。</p>
-<p>例如：将数据类型从32位的FP32转换为8位的INT8，意味着表示<strong>每一个参数（权重）</strong>所用的比特数减少了4倍，也就代表着模型的整体尺寸<strong>降低了约4倍</strong></p>
-<h3 id="量化对象"><a href="#量化对象" class="headerlink" title="量化对象"></a>量化对象</h3><ul>
-<li>权重量化：对模型的权重参数进行量化，主要是为了<strong>压缩模型体积</strong>，降低其在硬盘上的存储占用和在推理时加载到内存（显存）中的空间。</li>
-<li>激活值量化：即对激活函数值进行量化，核心目标是为了<strong>实现极致的推理加速</strong>。<u>难度更高</u>，因为激活值会随着输入发生剧烈变化</li>
-<li>K V cache量化：关于KV cache原理可查看<a href="https://dhkkkkkk.github.io/2025/10/05/DL-attention/">注意力机制原理与实现 | 小董的BLOG</a>，K V cache的存在目的是提升推理速度，但是也导致了显存占用提升（特别是在长序列任务中），因此对其进行量化的主要目标是<strong>节省推理时的显存占用</strong></li>
-</ul>
-<h3 id="各精度"><a href="#各精度" class="headerlink" title="各精度"></a>各精度</h3><ul>
-<li><p><strong>FP32（32位单精度浮点数）</strong>：<strong>8位指数</strong>，<strong>23位尾数</strong></p>
-</li>
-<li><p><strong>FP16 (半精度浮点数)</strong>：<strong>5位指数</strong>，<strong>10位尾数</strong>，梯度值很容易超出其表示范围而变成无穷大（<strong>上溢</strong>），或因太小而变成0（<strong>下溢</strong>），导致训练过程非常不稳定。</p>
-</li>
-<li><p><strong>BF16 (Bfloat16)</strong>：<strong>8位指数</strong>，<strong>7位尾数</strong>，保留了和FP32<strong>完全相同的8位指数</strong>，这意味着它的动态范围和FP32一样巨大，从根本上解决了FP16的溢出问题。但作为代价，它的<strong>尾数位只有7位</strong>，精度是三者中最低的。</p>
-</li>
-<li><p><strong>FP8：</strong>有E5M2和E4M3等组合</p>
-</li>
-<li><p><strong><u>INT8</u></strong>：<strong>常用</strong>。对于深度学习模型，尤其是那些被证明存在大量冗余的过参数化大模型，用256个等级来近似描述权重或激活值的分布，在许多情况下已经足够。<strong>实践表明，从FP32量化到INT8，模型的精度损失通常可以控制在非常小的范围内。</strong></p>
-<p>​    另外，现代GPU（如NVIDIA的Tensor Core）和CPU（如支持AVX指令集的Intel处理器）内部都集成了专门为8位整数矩阵乘法设计的、高度优化的计算单元。这些硬件可以直接执行<code>INT8</code> x <code>INT8</code>的运算，<strong>速度远超浮点计算。</strong></p>
-</li>
-<li><p><strong>INT4</strong>：比特数从32位降到了4位，带来了惊人的<strong>8倍</strong>压缩率，但也就意味着仅有16个等级去描述原本复杂的浮点数分布，必须依赖更复杂、更精巧的量化算法</p>
-</li>
-</ul>
-<h3 id="PTQ与QAT"><a href="#PTQ与QAT" class="headerlink" title="PTQ与QAT"></a>PTQ与QAT</h3><ul>
-<li>PTQ：训练后量化，常用</li>
-<li>QAT：训练中量化，具体做法是使用一个fake quants，在拿到某个layer的高精度结果后（FP32），将其量化为低精度(INT4)， 然后再的dequantize回FP32，此时这个FP32其实是带有误差的，让这个带有误差的fp32作为下一个layer的输入，继续网络训练。</li>
-</ul>
-<p>QAT效果普遍会比PTQ好一些</p>
-<h1 id="参数初始化与数据预处理"><a href="#参数初始化与数据预处理" class="headerlink" title="参数初始化与数据预处理"></a>参数初始化与数据预处理</h1><p>这一块感觉没啥好说的，就只在这里列出，不展开说了，初始化感觉是比较玄学的东西</p>
-<p>而对于预处理，当数据量不足或不平衡时，可以通过重采样、数据增强等方式增加数据量</p>
-<h1 id="修改网络结构"><a href="#修改网络结构" class="headerlink" title="修改网络结构"></a>修改网络结构</h1><h2 id="Normalization（标准化）"><a href="#Normalization（标准化）" class="headerlink" title="Normalization（标准化）"></a>Normalization（标准化）</h2><p>这里需要强调的是，<strong>在深度学习当中，我们提到的Normalization其实是在做标准化操作</strong>——将数据转化为正态分布形式（均值为0，方差为1）。<u>而对于标准的归一化，则通常在数据集处理时使用：将数据线性缩放到固定的区间（通常为0~1或-1~1）</u></p>
-<p>Normalization的本质是<strong>通过线性变换，将原本分布参差不齐的数据映射到一个标准的、可控的数值空间</strong>，从而防止神经元激活函数输出过大/小导致梯度爆炸/消失，同时也可以让loss更加平滑，避免反复振荡。</p>
-<p>所有的归一化都遵循一个标准公式：</p>
-<script type="math/tex; mode=display">
-y = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \cdot \gamma + \beta</script><p>其中μ、σ为均值和方差，ε为防止分母为0的极小值，它们负责将x中心化、缩放——<strong>映射到标准正态分布上</strong></p>
-<p><strong>γ和β是一个可学习的参数</strong>，负责把将经过标准正态分布缩放、平移到更适合激活函数的分布区间，它们也通过反向传播更新，是深度学习中的重要部分</p>
-<p><strong><u>而对于不同的归一化方法，其不同就体现在μ和σ计算的数据范围上</u></strong></p>
-<h3 id="Batch-Normalization"><a href="#Batch-Normalization" class="headerlink" title="Batch Normalization"></a>Batch Normalization</h3><p>BN 是在<strong>整个 Batch</strong> 范围内，对每一个<strong>通道</strong>独立进行计算，即：</p>
-<p>计算均值和方差时<strong>固定通道C_i</strong>，计算<strong>batch size x H x W</strong>个值的均值和方差，因此batch size的大小直接决定了其均值和方差的估计可信度</p>
-<p>由于BN是在Channels维度做归一化，因此它可以在<strong>不破坏数据空间结构</strong>的情况下归一化，<strong><u>适合于CNN结构</u></strong></p>
-<h3 id="Layer-Normalization"><a href="#Layer-Normalization" class="headerlink" title="Layer Normalization"></a>Layer Normalization</h3><p>LN 是在<strong>单个样本</strong>内部进行标准化，在序列数据中，常表现为对<strong>每个</strong>token<strong><u>单独</u></strong>进行标准化</p>
-<p>而由于LN将一个样本内部的不同特征（即通道）映射在了同一分布上，<strong><u>使其在NLP任务（RNN，Transformer）中非常有效</u></strong>，<strong>因为句子中每个词（Token）的特征表示应该在一个量级上。</strong></p>
-<p>而在CNN中则一般不使用，因为其破坏了空间结构</p>
-<p><em>对于nn.LayerNorm，可以指定normalized_shape = [C, H, W]进行指定范围内的计算，当输入为单个值时，默认对最后一维进行计算</em></p>
-<h4 id="RMS-normalization"><a href="#RMS-normalization" class="headerlink" title="RMS normalization"></a>RMS normalization</h4><p>公式中省略中心化（减去均值），计算量更小。</p>
-<h3 id="Instance-Normalization"><a href="#Instance-Normalization" class="headerlink" title="Instance Normalization"></a>Instance Normalization</h3><p>在<strong>单个样本</strong>的<strong>单个通道</strong>内独立计算均值、方差（即在HxW个值上计算），常用于风格迁移，<strong>会损失样本统计信息（对比度、语义等），仅保留内容信息（形状）</strong></p>
-<h3 id="Group-Normalization"><a href="#Group-Normalization" class="headerlink" title="Group Normalization"></a>Group Normalization</h3><p>在LN基础上，仅选择特定个数的通道进行归一化（<strong>将单个样本的C个通道平均分为若干组，对每个组做LN</strong>）</p>
-<p>由于IN<strong>可以保留样本的局部结构</strong>，并且不依赖batch size，因此某些情况下可以用于CNN。另外，其分组参数为一个经验参数，不好确定</p>
-<div class="table-container">
-<table>
-<thead>
-<tr>
-<th>方法</th>
-<th>统计范围</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>BN</td>
-<td>batch 维</td>
-</tr>
-<tr>
-<td>LN</td>
-<td>单样本所有特征</td>
-</tr>
-<tr>
-<td>IN</td>
-<td>单样本单通道</td>
-</tr>
-<tr>
-<td>GN</td>
-<td>单样本通道分组</td>
-</tr>
-<tr>
-<td>RMSNorm</td>
-<td>单样本特征（但不减均值）</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 id="模型剪枝"><a href="#模型剪枝" class="headerlink" title="模型剪枝"></a>模型剪枝</h2><p><a target="_blank" rel="noopener" href="https://blog.csdn.net/u013172930/article/details/147386534">什么是 模型剪枝（Model Pruning）-CSDN博客</a></p>
-<p>模型剪枝的基本思想是识别并移除对模型性能影响较小的部分，同时<strong>通过微调恢复精度</strong>。剪枝的目标是生成一个更小、更高效的模型，适用于低功耗或低延迟场景。</p>
-<h3 id="剪枝对象："><a href="#剪枝对象：" class="headerlink" title="剪枝对象："></a>剪枝对象：</h3><ul>
-<li>权重剪枝（Weight Pruning）：移除单个权重（连接），通常基于权重的大小（如绝对值较小的权重被剪除）。这会导致稀疏矩阵，适合稀疏计算加速。</li>
-<li>结构化剪枝（Structured Pruning）：<ul>
-<li><strong>通道剪枝（Channel Pruning）</strong>：常用，移除整个卷积通道（filters），保持模型结构规则，适合通用硬件加速。</li>
-<li>神经元剪枝：移除整个神经元或节点。<br>层剪枝：移除整个网络层（较少见）。</li>
-<li>混合剪枝：结合权重和结构化剪枝。</li>
-</ul>
-</li>
-</ul>
-<h3 id="剪枝粒度："><a href="#剪枝粒度：" class="headerlink" title="剪枝粒度："></a>剪枝粒度：</h3><p>细粒度剪枝：操作单个权重，灵活但需要稀疏矩阵支持。<br>粗粒度剪枝：操作通道、层等结构化单元，硬件友好但可能损失更多精度。</p>
-<h3 id="剪枝依据："><a href="#剪枝依据：" class="headerlink" title="剪枝依据："></a>剪枝依据：</h3><p><strong>基于幅度（Magnitude-based）：移除绝对值较小的权重或通道（L1范数常用，也可以使用L2），假设其贡献较小。</strong><br>基于重要性（Importance-based）：通过<strong>某些指标</strong>（如Hessian矩阵、梯度、特征图激活）评估权重或通道的重要性。<br>基于正则化：在训练时引入L1/L2正则化，鼓励权重趋向于零，便于后续剪枝。</p>
-<h3 id="剪枝策略："><a href="#剪枝策略：" class="headerlink" title="剪枝策略："></a>剪枝策略：</h3><p>一次性剪枝（One-shot Pruning）：在训练后直接剪枝，然后微调。<br>迭代剪枝（Iterative Pruning）：分多次逐步剪枝，每轮剪枝后微调，精度损失较小。<br>训练时剪枝（Pruning during Training）：在训练过程中动态剪枝（如通过掩码或正则化）。</p>
-<h3 id="微调（Fine-tuning）："><a href="#微调（Fine-tuning）：" class="headerlink" title="微调（Fine-tuning）："></a>微调（Fine-tuning）：</h3><p><strong>剪枝后，模型精度通常会下降，因此需要通过微调（继续训练）恢复性能。</strong><br>微调可以针对剪枝后的模型进行，也可以结合知识蒸馏等技术进一步提升性能。</p>
-<h1 id="分布式训练"><a href="#分布式训练" class="headerlink" title="分布式训练"></a>分布式训练</h1><p>并行策略可以分为数据并行和模型并行。顾名思义，数据并行将<u>计算过程中的数据</u>在多张GPU上分批次处理；而模型并行则是将模型权重切分到不同GPU上。在超大规模模型训练时，<strong>通常二者一起使用</strong></p>
-<h2 id="数据并行（Data-Parallel-DP）"><a href="#数据并行（Data-Parallel-DP）" class="headerlink" title="数据并行（Data Parallel, DP）"></a>数据并行（Data Parallel, DP）</h2><p><a target="_blank" rel="noopener" href="https://zhuanlan.zhihu.com/p/650002268">大模型分布式训练并行技术（二）-数据并行 - 知乎</a></p>
-<p>所谓数据并行，就是由于训练数据集太大；因此，<strong>将数据集分为N份（不是将每个batch分）</strong>，每一份分别装载到N个GPU节点中，同时，每个GPU<strong>持有一个完整的模型副本</strong>，分别基于每个GPU中的数据去进行梯度求导。最后，通过每个GPU得到的梯度计算得到当前batch平均梯度，再根据该平均梯度更新模型。具体的并行流程当前主要有两种（pytorch下）：</p>
-<h3 id="torch-nn-DataParallel（过时）"><a href="#torch-nn-DataParallel（过时）" class="headerlink" title="torch.nn.DataParallel（过时）"></a>torch.nn.DataParallel（过时）</h3><p>基于<strong>单进程多线程</strong>实现，简单来说就是有一个主GPU负责计算各GPU得到的loss，然后分发各GPU的loss，反向传播计算梯度，然后主<u>GPU汇总梯度，更新参数，最后将更新后的参数再加载到其他GPU上</u>。</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">net = torch.nn.DataParallel(model, device_ids=[<span class="number">0</span>, <span class="number">1</span>, <span class="number">2</span>])</span><br><span class="line">output = net(input_var)</span><br></pre></td></tr></table></figure>
-<p>它使用简单，但缺点明显：</p>
-<ul>
-<li>单进程速度慢，<strong>只能在单机多卡上实现</strong>且<strong>不能使用 Apex 进行混合精度训练</strong>。</li>
-<li>主卡瓶颈，由于每个batch中主GPU的和其他GPU都要进行一次同步，因此会存在通信瓶颈。且主卡和其他卡GPU利用率会严重不均衡（主卡负担更大，容易超显存）</li>
-<li><strong>无法与<u>模型并行</u>组合使用</strong></li>
-</ul>
-<h3 id="torch-nn-DistributedDataParallel（DDP）"><a href="#torch-nn-DistributedDataParallel（DDP）" class="headerlink" title="torch.nn.DistributedDataParallel（DDP）"></a>torch.nn.DistributedDataParallel（DDP）</h3><p>基于多进程实现，每个进程都有独立的优化器，执行自己的更新过程。也就是说不再存在“主卡”的概念。各进程梯度计算完成之后，各进程需要将梯度进行汇总平均，然后再由 rank=0 的进程，将其<strong>广播（broadcast，对于DP，则是All-Reduce，带宽要求更高）</strong>到所有进程后，<strong>各进程用该梯度来独立的更新参数</strong>，相比于DP，DDP只广播一个平均梯度，各GPU根据该平均梯度自己更新（由于初始参数相同，更新完后的权重也必定相同），传输的数据量大大减少</p>
-<p><em>每个 GPU 对应一个进程，适用于单机和多机情况，真正实现分布式训练，并且因为每个进程都是独立的 Python 解释器，DDP 避免了 GIL 带来的性能开销。</em></p>
-<h3 id="ZeRO-Zero-Redundancy-Optimizer"><a href="#ZeRO-Zero-Redundancy-Optimizer" class="headerlink" title="ZeRO (Zero Redundancy Optimizer)"></a>ZeRO (Zero Redundancy Optimizer)</h3><p>理论上来说ZeRO属于数据并行的一种算法，但其内部对显存的管理也达到了模型并行的性能</p>
-<p>在训练大模型时，显存主要被以下三个部分占据（统称为<strong>模型状态</strong>）：</p>
-<ol>
-<li><strong>Optimizer States (优化器状态)：</strong> 如 Adam 中的一阶和二阶动量。</li>
-<li><strong>Gradients (梯度)：</strong> 计算出的权重更新值。</li>
-<li><strong>Parameters (参数/权重)：</strong> 模型本身的权重。</li>
-</ol>
-<p>其中，优化器状态为<strong>显存占用最大头</strong></p>
-<div class="table-container">
-<table>
-<thead>
-<tr>
-<th><strong>阶段</strong></th>
-<th><strong>参数更新位置</strong></th>
-<th><strong>更新时的通信操作</strong></th>
-<th><strong>更新后的显存状态</strong></th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>ZeRO-1</strong></td>
-<td>仅优化器状态分片</td>
-<td>Reduce-Scatter (梯度) + All-Gather (状态推导出的更新量)</td>
-<td>每个 GPU 存有完整参数和梯度</td>
-</tr>
-<tr>
-<td><strong>ZeRO-2</strong></td>
-<td>梯度与状态均分片</td>
-<td><strong>Reduce-Scatter (梯度)</strong> + All-Gather (更新后的参数)</td>
-<td>每个 GPU 仅存有部分梯度和状态</td>
-</tr>
-<tr>
-<td><strong>ZeRO-3</strong></td>
-<td><strong>参数</strong>、梯度、状态均分片</td>
-<td>每次计算层时临时 All-Gather 参数，计算完丢弃</td>
-<td><strong>全程无冗余</strong>，显存随 GPU 数量线性扩展</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>其中，对于ZeRO-3来说，每个GPU上保存的就已经<strong>不是完整权重的模型</strong>了，但其会通过多GPU的通信实现完整模型的效果</p>
-<h2 id="模型并行"><a href="#模型并行" class="headerlink" title="模型并行"></a>模型并行</h2><p>模型并行，即模型被分割并分布在一个设备阵列上，每一个设备只保存模型的一部分参数。</p>
-<p>模型并行分为流水线并行和张量并行：</p>
-<ul>
-<li>流水线并行：为层间并行，对模型不同的 Transformer 层间进行分割。数据在设备间<strong>依次</strong>传递（点对点通信），类似工厂流水线。</li>
-<li>张量并行：为层内并行，对模型 Transformer 层内进行分割，计算某一层时，<strong>所有GPU协同计算该层的不同部分</strong>，需要高频的<strong>AllReduce</strong>通信同步结果。</li>
-</ul>
-<h3 id="流水线并行"><a href="#流水线并行" class="headerlink" title="流水线并行"></a>流水线并行</h3><p>对于最原始的流水线并行（朴素流水线），其实可以直接理解成一个串联结构（我也不知道为什么叫并行），因此其存在一个明显的缺陷：<strong>在任意给定时刻，除了一个 GPU 之外的其他所有 GPU 都是空闲的</strong></p>
-<p>因此为了减少中间空出来的bubble time，现在常用的是微批次流水线并行（microbatch）：</p>
-<img src="/images/loading.png" data-original="/2025/10/05/DL-optimize/1.jpg" class title="This is an image"> 
-<p>其核心思路就是把每个batch再次拆分，让每个设备计算完一个micro batch后就传到下一设备，然后当前设备计算下一个micro batch，而<strong>不是等一个设备完整计算完整个batch</strong></p>
-<h3 id="张量并行"><a href="#张量并行" class="headerlink" title="张量并行"></a>张量并行</h3><p>张量并行从数学原理上来看就是：</p>
-<p>对于linear层（attention中的q，k，v投影层）：把矩阵分块进行计算，然后把结果合并；对于非linear层，则不做额外设计。</p>
-<img src="/images/loading.png" data-original="/2025/10/05/DL-optimize/2.png" class title="This is an image"> 
-<p>这一块就先不展开了，目前本人用不到。</p>
-
-      
-    </div>
-
-    
-    
-    
-      <footer class="post-footer">
-        <div class="post-eof"></div>
-      </footer>
-  </article>
-  
-  
-  
-
   
   <nav class="pagination">
-    <a class="extend prev" rel="prev" href="/page/6/"><i class="fa fa-angle-left" aria-label="上一页"></i></a><a class="page-number" href="/">1</a><span class="space">&hellip;</span><a class="page-number" href="/page/6/">6</a><span class="page-number current">7</span><a class="page-number" href="/page/8/">8</a><span class="space">&hellip;</span><a class="page-number" href="/page/25/">25</a><a class="extend next" rel="next" href="/page/8/"><i class="fa fa-angle-right" aria-label="下一页"></i></a>
+    <a class="extend prev" rel="prev" href="/page/6/"><i class="fa fa-angle-left" aria-label="上一页"></i></a><a class="page-number" href="/">1</a><span class="space">&hellip;</span><a class="page-number" href="/page/6/">6</a><span class="page-number current">7</span><a class="page-number" href="/page/8/">8</a><span class="space">&hellip;</span><a class="page-number" href="/page/26/">26</a><a class="extend next" rel="next" href="/page/8/"><i class="fa fa-angle-right" aria-label="下一页"></i></a>
   </nav>
 
 
@@ -803,7 +875,7 @@ y = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \cdot \gamma + \beta</script><p>�
       <div class="site-state-item site-state-posts">
           <a href="/archives/">
         
-          <span class="site-state-item-count">75</span>
+          <span class="site-state-item-count">77</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -973,11 +1045,11 @@ y = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \cdot \gamma + \beta</script><p>�
         pbOptions.networks = "Wechat,QQZone,Weibo,Douban,Twitter,Facebook";
       new needShareButton('#needsharebutton-postbottom', pbOptions);
   </script>
-<script>
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","tagMode":false,"log":false,"model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"right","width":150,"height":300},"mobile":{"show":true}});</script><script>
             window.imageLazyLoadSetting = {
                 isSPA: false,
                 preloadRatio: 1,
                 processImages: null,
             };
-        </script><script>window.addEventListener("load",function(){var t=/\.(gif|jpg|jpeg|tiff|png)$/i,r=/^data:image\/[a-z]+;base64,/;Array.prototype.slice.call(document.querySelectorAll("img[data-original]")).forEach(function(a){var e=a.parentNode;"A"===e.tagName&&(e.href.match(t)||e.href.match(r))&&(e.href=a.dataset.original)})});</script><script>!function(n){n.imageLazyLoadSetting.processImages=o;var e=n.imageLazyLoadSetting.isSPA,i=n.imageLazyLoadSetting.preloadRatio||1,r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]"));function o(){e&&(r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]")));for(var t,a=0;a<r.length;a++)0<=(t=(t=r[a]).getBoundingClientRect()).bottom&&0<=t.left&&t.top<=(n.innerHeight*i||document.documentElement.clientHeight*i)&&function(){var t,e,n,i,o=r[a];t=o,e=function(){r=r.filter(function(t){return o!==t})},n=new Image,i=t.getAttribute("data-original"),n.onload=function(){t.src=i,e&&e()},t.src!==i&&(n.src=i)}()}o(),n.addEventListener("scroll",function(){var t,e;t=o,e=n,clearTimeout(t.tId),t.tId=setTimeout(function(){t.call(e)},500)})}(this);</script><script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","tagMode":false,"log":false,"model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"right","width":150,"height":300},"mobile":{"show":true}});</script></body>
+        </script><script>window.addEventListener("load",function(){var t=/\.(gif|jpg|jpeg|tiff|png)$/i,r=/^data:image\/[a-z]+;base64,/;Array.prototype.slice.call(document.querySelectorAll("img[data-original]")).forEach(function(a){var e=a.parentNode;"A"===e.tagName&&(e.href.match(t)||e.href.match(r))&&(e.href=a.dataset.original)})});</script><script>!function(n){n.imageLazyLoadSetting.processImages=o;var e=n.imageLazyLoadSetting.isSPA,i=n.imageLazyLoadSetting.preloadRatio||1,r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]"));function o(){e&&(r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]")));for(var t,a=0;a<r.length;a++)0<=(t=(t=r[a]).getBoundingClientRect()).bottom&&0<=t.left&&t.top<=(n.innerHeight*i||document.documentElement.clientHeight*i)&&function(){var t,e,n,i,o=r[a];t=o,e=function(){r=r.filter(function(t){return o!==t})},n=new Image,i=t.getAttribute("data-original"),n.onload=function(){t.src=i,e&&e()},t.src!==i&&(n.src=i)}()}o(),n.addEventListener("scroll",function(){var t,e;t=o,e=n,clearTimeout(t.tId),t.tId=setTimeout(function(){t.call(e)},500)})}(this);</script></body>
 </html>

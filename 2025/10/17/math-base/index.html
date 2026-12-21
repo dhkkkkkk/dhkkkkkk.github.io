@@ -30,7 +30,7 @@
 <meta property="og:description" content="因为很多数学知识一段时间不用就老是会忘记，因此特开此节记录一些本领域会用到的一些数学基础知识 傅里叶变换核心思想任何信号都可以看作是若干个不同频率、不同幅值和相位的正弦波的叠加 复数与欧拉公式对于一个复指数，有  e^{\mathrm{j}\omega_{0}t} &#x3D; \cos \omega_{0}t + \mathrm{j} \sin \omega_{0}t |e^{j\omega_0t}|&#x3D;1">
 <meta property="og:locale" content="zh_CN">
 <meta property="article:published_time" content="2025-10-17T06:39:02.000Z">
-<meta property="article:modified_time" content="2026-09-16T13:39:21.906Z">
+<meta property="article:modified_time" content="2026-12-21T09:03:24.694Z">
 <meta property="article:author" content="dhk">
 <meta property="article:tag" content="杂项">
 <meta name="twitter:card" content="summary">
@@ -233,7 +233,7 @@
                   <i class="far fa-calendar-check"></i>
                 </span>
                 <span class="post-meta-item-text">更新于</span>
-                <time title="修改时间：2026-09-16 21:39:21" itemprop="dateModified" datetime="2026-09-16T21:39:21+08:00">2026-09-16</time>
+                <time title="修改时间：2026-12-21 17:03:24" itemprop="dateModified" datetime="2026-12-21T17:03:24+08:00">2026-12-21</time>
               </span>
 
           
@@ -289,7 +289,7 @@ x(t)↔X(f)⇒X(t)↔x(−f)</script></li>
 <p>而对于连续傅里叶变换，其是把信号与不同频的复指数在每一个时刻的内积值进行<strong>求和</strong>，而对于不同频的信号，其内积是为0的，（积分域满足周期区间），<strong>也就是正交</strong>，因此傅里叶变换可以区分不同频的信号</p>
 <h2 id="逆傅里叶变换"><a href="#逆傅里叶变换" class="headerlink" title="逆傅里叶变换"></a>逆傅里叶变换</h2><p>IFT和FT在算法架构上几乎完全一样：(以离散为例)</p>
 <script type="math/tex; mode=display">
-x[n] = \frac{1}{N} \sum_{k=0}^{N-1} X[k] e^{j\frac{2\pi}{N}kn}</script><p>相当于在n时间点上，将该时间点对应的所有频率分量（矢量）进行相加</p>
+x[n] = \frac{1}{N} \sum_{k=0}^{N-1} X[k] e^{j\frac{2\pi}{N}kn}</script><p>相当于在n时间点上，将该时间点对应的所有频率分量（矢量）进行相加，<strong><u>注意这里多了一个除以N的均值化</u></strong></p>
 <h2 id="使用条件-狄利赫里条件"><a href="#使用条件-狄利赫里条件" class="headerlink" title="使用条件(狄利赫里条件)"></a>使用条件(狄利赫里条件)</h2><ul>
 <li><p>绝对可积性</p>
 <script type="math/tex; mode=display">
@@ -310,13 +310,64 @@ x[n]=x(t)∑^{∞}_{n=-∞}δ(t−nT_s)</script><p>因为时域相乘等价于�
 ω_s−ω_{max}>ω_{max}⇒ω_s>2ω_{max}</script><p>这里2倍关系是由于对于声音等<strong>实信号</strong>，其傅里叶变换结果是一个<strong><u>双边谱</u></strong>（共轭对称），这点可以从欧拉公式体现出</p>
 <h2 id="离散傅里叶变换DFT"><a href="#离散傅里叶变换DFT" class="headerlink" title="离散傅里叶变换DFT"></a>离散傅里叶变换DFT</h2><p>对频率同样进行离散化后，将其和x[n]带入FT公式中则有：</p>
 <script type="math/tex; mode=display">
-X[k]=∑^{N-1}_{n=0}x[n]e^{−j\frac{2\pi}{N}kn}</script><p>其中k,n=0,1,2…，k代表频率索引，n代表时间索引，N为时域总采样点数。</p>
-<p>这里有一点需要提一下，对于<strong>离散</strong>复指数：（由欧拉公式得）</p>
+X[k]=∑^{N-1}_{n=0}x[n]e^{−j\frac{2\pi}{N}kn}</script><p>其中k,n=0,1,2…，k代表频率索引，n代表时间索引，N为傅里叶变换次数。</p>
+<p>我们在傅里叶变换中提到过，其本质就是将时域采样投影到不同的复指数基函数上，<strong>而在DFT中，这个复指数基函数的频率就由N和k共同确定，N负责将信号的观测频率划分为N份，k负责选择当前的观测频率</strong></p>
+<p>这里就引出了一个问题，关于n和N之间的关系。</p>
+<p>对于</p>
 <script type="math/tex; mode=display">
-e^{−ja}=e^{−j(a+2\pi)}</script><p>因此对于连续的X(w)，其是2pi周期的，因此对频率离散采样中是2pi/N</p>
-<p>也许你会有一个疑问：频域的采样规则要遵循时域采样数N吗？是的，且<strong>必须完全一致</strong>，这于正交频率基相关，不详细展开（其实我也看不懂），<strong>这也解释了为什么我们在使用一些FFT库函数的时候，输入参数n后，时域数据会首先被剪切为n长度，最终输出的频域bin数量也为n</strong></p>
-<p>（这也是我之前的一个误区，我一直以为输入的参数n只决定最终输出的频率bin数量，我还一直读取一个爆长的时域数据，结果最后函数只会使用前n个数据）</p>
-<p>对于常用的FFT，其不是一种新的变换，而是DFT的高效计算算法，<strong>在结果完全等价的前提下，大幅降低了计算量</strong></p>
+e^{−j\frac{2\pi}{N}kn}</script><p>每一次FT中，k和N都是固定的，也就是说，就是x[n]在周期为<strong>N/k</strong>的复指数基函数上投影。因此对于<strong><u>所有的</u></strong>DFT基函数而言，第 (n) 个采样点与第 (n+N) 个采样点的投影系数完全相同。此时，如果我们的n超过了N，就会导致这个超过的n点投影在了某个之前已经投影过的点上，产生<strong>时域混叠</strong>。</p>
+<p>这样理解会很干，举个例子就很清楚了，实际记忆也建议就按照例子记：</p>
+<p>假设我们要对6 个时域采样点进行 4 点 DFT（N=4）</p>
+<script type="math/tex; mode=display">
+X[k] = \sum^5_{n=0}x[n]e^{-j\frac{2\pi}{4}kn}</script><script type="math/tex; mode=display">
+\bold x = [x_0,x_1,x_2,x_3,x_4,x_5]</script><p>那么当前在第k个频率分量上的表示就是：</p>
+<script type="math/tex; mode=display">
+x[k]=x_0+x_1e^{-j\frac{\pi}{2}k}+x_2e^{-j\pi kn}+x_3e^{-j\frac{3\pi}{2}kn}+x_4e^{-j2\pi kn}+x_5e^{-j\frac{5\pi}{2}kn}</script><p>其中k是正整数，由于复指数的周期性，可以化简为：</p>
+<script type="math/tex; mode=display">
+x[k]=(x_0+x_4)+(x_1+x_5)e^{-j\frac{\pi}{2}k}+x_2e^{-j\pi kn}+x_3e^{-j\frac{3\pi}{2}kn}</script><p><strong>此时，多出的2个时域采样点就会混叠在原来已经投影过的位置</strong></p>
+<p>因此，我们在做DFT的过程中，<strong><u>时域采样点会严格等于FT点数N</u></strong>，不够时补零，超出时截取。所以如果你想进行一个FT点数为400的DFT，也只需要400个时域采样点，这在8000 Hz采样下，只有0.05s</p>
+<h1 id="短时傅里叶变换"><a href="#短时傅里叶变换" class="headerlink" title="短时傅里叶变换"></a>短时傅里叶变换</h1><p>对于常规傅里叶变换，我们通常只能分析很短一段信号的频率分布，这就导致了一个问题，当信号长度较长，且频率分布一直在变化的情况，仅做FT这时就不太好用了。此时，我们就引入了短时傅里叶变换STFT，其核心思路就是对一整段长信号进行分帧、加窗，然后再分别进行傅里叶变换，在这种操作下，原本为一维的FT频谱，再加入了时间轴后就变为了二维频谱。</p>
+<p>其实从原理上来说，STFT没有什么特别复杂的地方，本质核心还是FT，我们这里主要就分帧加窗和逆短时傅里叶变换展开</p>
+<h2 id="分帧与加窗"><a href="#分帧与加窗" class="headerlink" title="分帧与加窗"></a>分帧与加窗</h2><p>STFT的大概顺序为：</p>
+<ul>
+<li>分帧，即选取当前要进行FT的片段，对原始信号进行截取</li>
+<li>加窗，直接对矩形窗截取的信号进行FT会发生信号泄露，因此一般会对截取帧再加一个减弱泄露的窗函数</li>
+<li>FT，对分帧加窗后的结果进行标准傅里叶变换</li>
+</ul>
+<p>根据以上顺序，STFT的核心参数就可以分为：</p>
+<ul>
+<li><p>窗长：每帧<strong>实际分析</strong>的信号长度，也是窗函数的作用对象</p>
+</li>
+<li><p>步长：窗移动步长，通常为1/4~1/2的窗长（1/4居多）</p>
+</li>
+<li><p>窗函数：通常为汉宁窗或海明窗，它们的作用都是<strong>在截取位置进行平滑处理</strong></p>
+<p><em>这里引入信号泄露原理，时域乘窗函数等同于频域与<strong>窗函数频谱sinc函数</strong>卷积，原本集中在f0的频率会被sinc摊开（时域越剧烈变化，越容易包含<strong>较宽</strong>频率成分），发生泄露</em></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">w = <span class="number">0.5</span> - <span class="number">0.5</span> * np.cos(<span class="number">2</span> * np.pi * np.arange(WIN_LEN) / WIN_LEN) <span class="comment">#hann</span></span><br><span class="line">w = <span class="number">0.54</span> - <span class="number">0.46</span> * np.cos(<span class="number">2</span> * np.pi * np.arange(WIN_LEN) / WIN_LEN) <span class="comment">#hamming</span></span><br></pre></td></tr></table></figure>
+<p><strong><u>hann两端严格为0，更适合用于截断；hamming第一旁瓣抑制更好，但旁瓣衰减也更慢</u></strong></p>
+</li>
+<li><p>傅里叶变换次数，即单帧做傅里叶变换的次数，决定频率分量个数（频率实际分辨率由窗长决定！）。<strong>通常大于等于窗长</strong>。当其大于窗长时，频率分辨率由窗长决定，但是其可以令频率轴分布更平滑</p>
+<p><em>fft_num=512，win_len=400是一个常见搭配，更短的窗长可以提升时间分辨率，同时也保证了基本的频率分辨率，更多的傅里叶变换让频率轴更加平滑。</em></p>
+</li>
+</ul>
+<p>对于分帧与加窗的具体实现逻辑，不同函数库有不同的实现方式。以下还是以fft_num=512，win_len=400为例。（不管是哪种方式，最终输入fft的都是512个点）</p>
+<h3 id="pytorch"><a href="#pytorch" class="headerlink" title="pytorch"></a>pytorch</h3><p>400点窗<strong>左右各补 56 个零</strong>，<u>再乘到 512 点信号帧上</u>，最后做 512 点 FFT。默认情况下，PyTorch 会先对整段输入做边界填充，让第 (t) 帧的中心对齐原信号的 <code>t * hop_length</code>。对于首帧，其中心是0，因此填充中由额外的200反射填充，和56的常规0填充。</p>
+<h3 id="scipy，numpy"><a href="#scipy，numpy" class="headerlink" title="scipy，numpy"></a>scipy，numpy</h3><p>scipy默认是<strong>先取</strong>400点信号帧并加窗，<strong>再在 FFT 输入末尾补 112 个零</strong>。对于首帧，其默认是0填充，<strong>也会做窗中心对齐</strong>，但是单纯的长度填充只发生在尾部。而numpy没有stft接口，可以通过自定义rfft的方式手动实现stft。</p>
+<p><strong><u>由于补零方式的不同，最终pytorch和scipy的默认输出频谱会存在一个线性相位差（幅度谱相同），同时首帧也会存在不同。</u></strong></p>
+<h2 id="逆短时傅里叶变换ISTFT"><a href="#逆短时傅里叶变换ISTFT" class="headerlink" title="逆短时傅里叶变换ISTFT"></a>逆短时傅里叶变换ISTFT</h2><p>由于IFFT的每一帧会有重叠，因此ISTFT中要多一个归一化操作</p>
+<p>对于fft的结果：w为窗函数</p>
+<script type="math/tex; mode=display">
+X = FFT(xw)</script><p>​    那么ifft就有：</p>
+<script type="math/tex; mode=display">
+IFFT(X)=xw</script><p>IFFT在累加中会有重叠部分，这部分重叠需要做一个归一化：</p>
+<script type="math/tex; mode=display">
+x[n] = \frac{x[n]w\times w}{w^2}=\frac{x[n]w^2}{w^2}</script><p>w^2就是我们的累加归一化因子，<u>至于这里为什么是平方，分子为什么又加了一次窗，不具体展开</u>，只需要记住ISTFT的流程大概为：</p>
+<ul>
+<li>当前STFT帧进行IFFT</li>
+<li>结果乘一个窗函数</li>
+<li>时域累加</li>
+<li>归一化因子w^2做相同累加</li>
+<li>不会再有重合的地方进行归一化，输出</li>
+</ul>
 <h1 id="能量谱与功率谱"><a href="#能量谱与功率谱" class="headerlink" title="能量谱与功率谱"></a>能量谱与功率谱</h1><p>感觉没啥好说的，能量谱分析能量有限信号（冲击、单个脉冲等），功率谱（密度）则分析功率有限信号（大多数信号，包括平稳信号、周期信号等），因为功率谱会对能量除以时间T，因此<strong>更稳定</strong></p>
 <h1 id="倍频程分析"><a href="#倍频程分析" class="headerlink" title="倍频程分析"></a>倍频程分析</h1><h2 id="频率比例关系"><a href="#频率比例关系" class="headerlink" title="频率比例关系"></a>频率比例关系</h2><p>在倍频程分析中，相邻频带的频率呈指数比例关系。对于 <strong>1/n倍频程</strong>，其频率比例因子 G 定义为：</p>
 <script type="math/tex; mode=display">
@@ -447,6 +498,20 @@ C[k]=\sum_{n=0}^{N-1}x[n]cos(\frac {\pi}{N}(n+\frac 1 2)k)</script><p>为什么�
 <li><p>保留低维：去掉倒频域的0阶系数和高频细节，<strong>保留低频包络信息</strong></p>
 </li>
 </ul>
+<h1 id="均值、方差与能量等声音信号量纲问题"><a href="#均值、方差与能量等声音信号量纲问题" class="headerlink" title="均值、方差与能量等声音信号量纲问题"></a>均值、方差与能量等声音信号量纲问题</h1><p>空气中真实声压信号：Pa；麦克风输出：电压V；经过ADC后得到的数字信号：无量纲</p>
+<p>声音信号中，<strong><u>均值</u></strong>代表直流偏置（可以理解为直流信号偏离0的量，直流分量本身没有太大价值，一般是看麦克风硬件出没出什么故障），声音信号通常近似零均值，因为波形是围绕0上下振荡的；而<strong><u>方差</u></strong>则是信号围绕均值波动的程度，因此在理想的0均值条件下，方差=均方值，也就是<strong><u>平均功率</u></strong>（注意不是能量，离散信号一般都要转换为功率）</p>
+<p>信噪比：（功率比，均方值声压）</p>
+<script type="math/tex; mode=display">
+SNR=10log_{10}\frac{P_s}{P_n}</script><p>如果是幅值/电压比：(1/n被约去)</p>
+<script type="math/tex; mode=display">
+SNR =10log_{10}\frac{P_s}{P_n} =10 log_{10}\frac{A_s^2}{A_n^2}=20 log_{10}\frac{A_s}{A_n}</script><p>因为声压级：</p>
+<script type="math/tex; mode=display">
+L_p=20log10\frac{A_s}{A_0}</script><p>所以声压级之差刚好就是SNR</p>
+<p>对于语音增强，还有一个常用的指标是SI-SNR，对于该指标，我们首先计算增强输出在clean上的投影：</p>
+<script type="math/tex; mode=display">
+s_t=\frac{\hat s ·s}{||s||^2}s</script><p>此时我们就可以得到一个尺度不变信噪比：</p>
+<script type="math/tex; mode=display">
+SI-SNR=10log_{10}\frac {||s_t||^2}{||\hat s - s_t||^2}</script><p>SI-SNR的核心是不惩罚整体的增益变换，而只关心波形，更适合强噪声下的评估</p>
 
     </div>
 
@@ -536,7 +601,7 @@ C[k]=\sum_{n=0}^{N-1}x[n]cos(\frac {\pi}{N}(n+\frac 1 2)k)</script><p>为什么�
 
       <!--noindex-->
       <div class="post-toc-wrap sidebar-panel">
-          <div class="post-toc motion-element"><ol class="nav"><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%82%85%E9%87%8C%E5%8F%B6%E5%8F%98%E6%8D%A2"><span class="nav-number">1.</span> <span class="nav-text">傅里叶变换</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%A0%B8%E5%BF%83%E6%80%9D%E6%83%B3"><span class="nav-number">1.1.</span> <span class="nav-text">核心思想</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%A4%8D%E6%95%B0%E4%B8%8E%E6%AC%A7%E6%8B%89%E5%85%AC%E5%BC%8F"><span class="nav-number">1.2.</span> <span class="nav-text">复数与欧拉公式</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%95%B0%E5%AD%A6%E5%AE%9A%E4%B9%89"><span class="nav-number">1.3.</span> <span class="nav-text">数学定义</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%80%A7%E8%B4%A8"><span class="nav-number">1.4.</span> <span class="nav-text">性质</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%89%A9%E7%90%86%E6%84%8F%E4%B9%89%E4%B8%8E%E7%90%86%E8%A7%A3"><span class="nav-number">1.5.</span> <span class="nav-text">物理意义与理解</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E8%A1%A5%E5%85%85%EF%BC%8C%E5%85%B3%E4%BA%8E%E5%86%85%E7%A7%AF%E4%B8%8E%E4%BA%92%E7%9B%B8%E5%85%B3"><span class="nav-number">1.5.1.</span> <span class="nav-text">补充，关于内积与互相关</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%80%86%E5%82%85%E9%87%8C%E5%8F%B6%E5%8F%98%E6%8D%A2"><span class="nav-number">1.6.</span> <span class="nav-text">逆傅里叶变换</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BD%BF%E7%94%A8%E6%9D%A1%E4%BB%B6-%E7%8B%84%E5%88%A9%E8%B5%AB%E9%87%8C%E6%9D%A1%E4%BB%B6"><span class="nav-number">1.7.</span> <span class="nav-text">使用条件(狄利赫里条件)</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E4%BB%8EFT%E5%88%B0%E5%B8%B8%E7%94%A8%E7%9A%84FFT"><span class="nav-number">2.</span> <span class="nav-text">从FT到常用的FFT</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%97%B6%E9%97%B4%E7%A6%BB%E6%95%A3%E5%8C%96-%E9%87%87%E6%A0%B7"><span class="nav-number">2.1.</span> <span class="nav-text">时间离散化(采样)</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%A6%BB%E6%95%A3%E5%82%85%E9%87%8C%E5%8F%B6%E5%8F%98%E6%8D%A2DFT"><span class="nav-number">2.2.</span> <span class="nav-text">离散傅里叶变换DFT</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E8%83%BD%E9%87%8F%E8%B0%B1%E4%B8%8E%E5%8A%9F%E7%8E%87%E8%B0%B1"><span class="nav-number">3.</span> <span class="nav-text">能量谱与功率谱</span></a></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%80%8D%E9%A2%91%E7%A8%8B%E5%88%86%E6%9E%90"><span class="nav-number">4.</span> <span class="nav-text">倍频程分析</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%A2%91%E7%8E%87%E6%AF%94%E4%BE%8B%E5%85%B3%E7%B3%BB"><span class="nav-number">4.1.</span> <span class="nav-text">频率比例关系</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%AD%E5%BF%83%E9%A2%91%E7%8E%87%E4%B8%8E%E6%88%AA%E8%87%B3%E9%A2%91%E7%8E%87"><span class="nav-number">4.2.</span> <span class="nav-text">中心频率与截至频率</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%BA%94%E7%94%A8%E4%BA%8E%E5%82%85%E9%87%8C%E5%8F%B6%E5%8F%98%E6%8D%A2"><span class="nav-number">4.3.</span> <span class="nav-text">应用于傅里叶变换</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#Mel%E9%A2%91%E8%B0%B1"><span class="nav-number">5.</span> <span class="nav-text">Mel频谱</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%8E%E5%80%8D%E9%A2%91%E7%A8%8B%E7%9A%84%E5%8C%BA%E5%88%AB"><span class="nav-number">5.1.</span> <span class="nav-text">与倍频程的区别</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E6%8B%89%E6%99%AE%E6%8B%89%E6%96%AF%E5%8F%98%E6%8D%A2"><span class="nav-number">6.</span> <span class="nav-text">拉普拉斯变换</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%80%A7%E8%B4%A8-1"><span class="nav-number">6.1.</span> <span class="nav-text">性质</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%B0%8F%E6%B3%A2%E5%8F%98%E6%8D%A2"><span class="nav-number">7.</span> <span class="nav-text">小波变换</span></a></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%85%B1%E6%8C%AF%E8%A7%A3%E8%B0%83%EF%BC%88%E6%97%B6%E5%9F%9F%E5%8C%85%E7%BB%9C%E5%88%86%E6%9E%90%EF%BC%89"><span class="nav-number">8.</span> <span class="nav-text">共振解调（时域包络分析）</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#1-%E5%B8%A6%E9%80%9A%E6%BB%A4%E6%B3%A2"><span class="nav-number">8.1.</span> <span class="nav-text">1.带通滤波</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#2-%E5%B8%8C%E5%B0%94%E4%BC%AF%E7%89%B9%E5%8F%98%E6%8D%A2%EF%BC%88%E6%A0%B8%E5%BF%83%EF%BC%89"><span class="nav-number">8.2.</span> <span class="nav-text">2.希尔伯特变换（核心）</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%8F%90%E5%8F%96%E5%8C%85%E7%BB%9C%E7%BA%BF%EF%BC%8C%E8%AE%A1%E7%AE%97%E6%97%B6%E5%9F%9F%E5%8C%85%E7%BB%9C%E8%B0%B1"><span class="nav-number">8.3.</span> <span class="nav-text">提取包络线，计算时域包络谱</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%80%92%E9%A2%91%E5%88%86%E7%A6%BB%EF%BC%88%E9%A2%91%E5%9F%9F%E5%8C%85%E7%BB%9C%E5%88%86%E6%9E%90%EF%BC%89"><span class="nav-number">9.</span> <span class="nav-text">倒频分离（频域包络分析）</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#Fbank"><span class="nav-number">9.1.</span> <span class="nav-text">Fbank</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#MFCC"><span class="nav-number">9.2.</span> <span class="nav-text">MFCC</span></a></li></ol></li></ol></div>
+          <div class="post-toc motion-element"><ol class="nav"><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%82%85%E9%87%8C%E5%8F%B6%E5%8F%98%E6%8D%A2"><span class="nav-number">1.</span> <span class="nav-text">傅里叶变换</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%A0%B8%E5%BF%83%E6%80%9D%E6%83%B3"><span class="nav-number">1.1.</span> <span class="nav-text">核心思想</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%A4%8D%E6%95%B0%E4%B8%8E%E6%AC%A7%E6%8B%89%E5%85%AC%E5%BC%8F"><span class="nav-number">1.2.</span> <span class="nav-text">复数与欧拉公式</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%95%B0%E5%AD%A6%E5%AE%9A%E4%B9%89"><span class="nav-number">1.3.</span> <span class="nav-text">数学定义</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%80%A7%E8%B4%A8"><span class="nav-number">1.4.</span> <span class="nav-text">性质</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%89%A9%E7%90%86%E6%84%8F%E4%B9%89%E4%B8%8E%E7%90%86%E8%A7%A3"><span class="nav-number">1.5.</span> <span class="nav-text">物理意义与理解</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E8%A1%A5%E5%85%85%EF%BC%8C%E5%85%B3%E4%BA%8E%E5%86%85%E7%A7%AF%E4%B8%8E%E4%BA%92%E7%9B%B8%E5%85%B3"><span class="nav-number">1.5.1.</span> <span class="nav-text">补充，关于内积与互相关</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%80%86%E5%82%85%E9%87%8C%E5%8F%B6%E5%8F%98%E6%8D%A2"><span class="nav-number">1.6.</span> <span class="nav-text">逆傅里叶变换</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BD%BF%E7%94%A8%E6%9D%A1%E4%BB%B6-%E7%8B%84%E5%88%A9%E8%B5%AB%E9%87%8C%E6%9D%A1%E4%BB%B6"><span class="nav-number">1.7.</span> <span class="nav-text">使用条件(狄利赫里条件)</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E4%BB%8EFT%E5%88%B0%E5%B8%B8%E7%94%A8%E7%9A%84FFT"><span class="nav-number">2.</span> <span class="nav-text">从FT到常用的FFT</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%97%B6%E9%97%B4%E7%A6%BB%E6%95%A3%E5%8C%96-%E9%87%87%E6%A0%B7"><span class="nav-number">2.1.</span> <span class="nav-text">时间离散化(采样)</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%A6%BB%E6%95%A3%E5%82%85%E9%87%8C%E5%8F%B6%E5%8F%98%E6%8D%A2DFT"><span class="nav-number">2.2.</span> <span class="nav-text">离散傅里叶变换DFT</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E7%9F%AD%E6%97%B6%E5%82%85%E9%87%8C%E5%8F%B6%E5%8F%98%E6%8D%A2"><span class="nav-number">3.</span> <span class="nav-text">短时傅里叶变换</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%88%86%E5%B8%A7%E4%B8%8E%E5%8A%A0%E7%AA%97"><span class="nav-number">3.1.</span> <span class="nav-text">分帧与加窗</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#pytorch"><span class="nav-number">3.1.1.</span> <span class="nav-text">pytorch</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#scipy%EF%BC%8Cnumpy"><span class="nav-number">3.1.2.</span> <span class="nav-text">scipy，numpy</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%80%86%E7%9F%AD%E6%97%B6%E5%82%85%E9%87%8C%E5%8F%B6%E5%8F%98%E6%8D%A2ISTFT"><span class="nav-number">3.2.</span> <span class="nav-text">逆短时傅里叶变换ISTFT</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E8%83%BD%E9%87%8F%E8%B0%B1%E4%B8%8E%E5%8A%9F%E7%8E%87%E8%B0%B1"><span class="nav-number">4.</span> <span class="nav-text">能量谱与功率谱</span></a></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%80%8D%E9%A2%91%E7%A8%8B%E5%88%86%E6%9E%90"><span class="nav-number">5.</span> <span class="nav-text">倍频程分析</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%A2%91%E7%8E%87%E6%AF%94%E4%BE%8B%E5%85%B3%E7%B3%BB"><span class="nav-number">5.1.</span> <span class="nav-text">频率比例关系</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%AD%E5%BF%83%E9%A2%91%E7%8E%87%E4%B8%8E%E6%88%AA%E8%87%B3%E9%A2%91%E7%8E%87"><span class="nav-number">5.2.</span> <span class="nav-text">中心频率与截至频率</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%BA%94%E7%94%A8%E4%BA%8E%E5%82%85%E9%87%8C%E5%8F%B6%E5%8F%98%E6%8D%A2"><span class="nav-number">5.3.</span> <span class="nav-text">应用于傅里叶变换</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#Mel%E9%A2%91%E8%B0%B1"><span class="nav-number">6.</span> <span class="nav-text">Mel频谱</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%8E%E5%80%8D%E9%A2%91%E7%A8%8B%E7%9A%84%E5%8C%BA%E5%88%AB"><span class="nav-number">6.1.</span> <span class="nav-text">与倍频程的区别</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E6%8B%89%E6%99%AE%E6%8B%89%E6%96%AF%E5%8F%98%E6%8D%A2"><span class="nav-number">7.</span> <span class="nav-text">拉普拉斯变换</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%80%A7%E8%B4%A8-1"><span class="nav-number">7.1.</span> <span class="nav-text">性质</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%B0%8F%E6%B3%A2%E5%8F%98%E6%8D%A2"><span class="nav-number">8.</span> <span class="nav-text">小波变换</span></a></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%85%B1%E6%8C%AF%E8%A7%A3%E8%B0%83%EF%BC%88%E6%97%B6%E5%9F%9F%E5%8C%85%E7%BB%9C%E5%88%86%E6%9E%90%EF%BC%89"><span class="nav-number">9.</span> <span class="nav-text">共振解调（时域包络分析）</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#1-%E5%B8%A6%E9%80%9A%E6%BB%A4%E6%B3%A2"><span class="nav-number">9.1.</span> <span class="nav-text">1.带通滤波</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#2-%E5%B8%8C%E5%B0%94%E4%BC%AF%E7%89%B9%E5%8F%98%E6%8D%A2%EF%BC%88%E6%A0%B8%E5%BF%83%EF%BC%89"><span class="nav-number">9.2.</span> <span class="nav-text">2.希尔伯特变换（核心）</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%8F%90%E5%8F%96%E5%8C%85%E7%BB%9C%E7%BA%BF%EF%BC%8C%E8%AE%A1%E7%AE%97%E6%97%B6%E5%9F%9F%E5%8C%85%E7%BB%9C%E8%B0%B1"><span class="nav-number">9.3.</span> <span class="nav-text">提取包络线，计算时域包络谱</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%80%92%E9%A2%91%E5%88%86%E7%A6%BB%EF%BC%88%E9%A2%91%E5%9F%9F%E5%8C%85%E7%BB%9C%E5%88%86%E6%9E%90%EF%BC%89"><span class="nav-number">10.</span> <span class="nav-text">倒频分离（频域包络分析）</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#Fbank"><span class="nav-number">10.1.</span> <span class="nav-text">Fbank</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#MFCC"><span class="nav-number">10.2.</span> <span class="nav-text">MFCC</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E5%9D%87%E5%80%BC%E3%80%81%E6%96%B9%E5%B7%AE%E4%B8%8E%E8%83%BD%E9%87%8F%E7%AD%89%E5%A3%B0%E9%9F%B3%E4%BF%A1%E5%8F%B7%E9%87%8F%E7%BA%B2%E9%97%AE%E9%A2%98"><span class="nav-number">11.</span> <span class="nav-text">均值、方差与能量等声音信号量纲问题</span></a></li></ol></div>
       </div>
       <!--/noindex-->
 
@@ -552,7 +617,7 @@ C[k]=\sum_{n=0}^{N-1}x[n]cos(\frac {\pi}{N}(n+\frac 1 2)k)</script><p>为什么�
       <div class="site-state-item site-state-posts">
           <a href="/archives/">
         
-          <span class="site-state-item-count">75</span>
+          <span class="site-state-item-count">77</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -722,11 +787,11 @@ C[k]=\sum_{n=0}^{N-1}x[n]cos(\frac {\pi}{N}(n+\frac 1 2)k)</script><p>为什么�
         pbOptions.networks = "Wechat,QQZone,Weibo,Douban,Twitter,Facebook";
       new needShareButton('#needsharebutton-postbottom', pbOptions);
   </script>
-<script>
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","tagMode":false,"log":false,"model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"right","width":150,"height":300},"mobile":{"show":true}});</script><script>
             window.imageLazyLoadSetting = {
                 isSPA: false,
                 preloadRatio: 1,
                 processImages: null,
             };
-        </script><script>window.addEventListener("load",function(){var t=/\.(gif|jpg|jpeg|tiff|png)$/i,r=/^data:image\/[a-z]+;base64,/;Array.prototype.slice.call(document.querySelectorAll("img[data-original]")).forEach(function(a){var e=a.parentNode;"A"===e.tagName&&(e.href.match(t)||e.href.match(r))&&(e.href=a.dataset.original)})});</script><script>!function(n){n.imageLazyLoadSetting.processImages=o;var e=n.imageLazyLoadSetting.isSPA,i=n.imageLazyLoadSetting.preloadRatio||1,r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]"));function o(){e&&(r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]")));for(var t,a=0;a<r.length;a++)0<=(t=(t=r[a]).getBoundingClientRect()).bottom&&0<=t.left&&t.top<=(n.innerHeight*i||document.documentElement.clientHeight*i)&&function(){var t,e,n,i,o=r[a];t=o,e=function(){r=r.filter(function(t){return o!==t})},n=new Image,i=t.getAttribute("data-original"),n.onload=function(){t.src=i,e&&e()},t.src!==i&&(n.src=i)}()}o(),n.addEventListener("scroll",function(){var t,e;t=o,e=n,clearTimeout(t.tId),t.tId=setTimeout(function(){t.call(e)},500)})}(this);</script><script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","tagMode":false,"log":false,"model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"right","width":150,"height":300},"mobile":{"show":true}});</script></body>
+        </script><script>window.addEventListener("load",function(){var t=/\.(gif|jpg|jpeg|tiff|png)$/i,r=/^data:image\/[a-z]+;base64,/;Array.prototype.slice.call(document.querySelectorAll("img[data-original]")).forEach(function(a){var e=a.parentNode;"A"===e.tagName&&(e.href.match(t)||e.href.match(r))&&(e.href=a.dataset.original)})});</script><script>!function(n){n.imageLazyLoadSetting.processImages=o;var e=n.imageLazyLoadSetting.isSPA,i=n.imageLazyLoadSetting.preloadRatio||1,r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]"));function o(){e&&(r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]")));for(var t,a=0;a<r.length;a++)0<=(t=(t=r[a]).getBoundingClientRect()).bottom&&0<=t.left&&t.top<=(n.innerHeight*i||document.documentElement.clientHeight*i)&&function(){var t,e,n,i,o=r[a];t=o,e=function(){r=r.filter(function(t){return o!==t})},n=new Image,i=t.getAttribute("data-original"),n.onload=function(){t.src=i,e&&e()},t.src!==i&&(n.src=i)}()}o(),n.addEventListener("scroll",function(){var t,e;t=o,e=n,clearTimeout(t.tId),t.tId=setTimeout(function(){t.call(e)},500)})}(this);</script></body>
 </html>

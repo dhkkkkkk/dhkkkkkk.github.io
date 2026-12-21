@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=2">
+<meta name="theme-color" content="#222">
+<meta name="generator" content="Hexo 6.2.0">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+<link rel="stylesheet" href="/xxw/font-awesome/css/all.min.css">
+  <link rel="stylesheet" href="/xxw/pace/pace-theme-minimal.min.css">
+  <script src="/xxw/pace/pace.min.js"></script>
+
+<script id="hexo-configurations">
+    var NexT = window.NexT || {};
+    var CONFIG = {"hostname":"dhkkkkkk.github.io","root":"/","scheme":"Gemini","version":"7.8.0","exturl":false,"sidebar":{"position":"left","display":"post","padding":18,"offset":12,"onmobile":false},"copycode":{"enable":false,"show_result":false,"style":null},"back2top":{"enable":true,"sidebar":false,"scrollpercent":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"fancybox":false,"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"algolia":{"hits":{"per_page":10},"labels":{"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}},"localsearch":{"enable":true,"trigger":"auto","top_n_per_article":1,"unescape":false,"preload":false},"motion":{"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"path":"search.xml"};
+  </script>
+
+  <meta name="description" content="Multiple Instance Learning 多实例学习本文以问题清单记录学习过程，后续在各问题下补充自己的理解、例子和实验结果。 主要阅读材料：Carbonneau 等，Multiple Instance Learning: A Survey of Problem Characteristics and Applications。  阅读定位：当前使用的是 arXiv:1612.0336">
+<meta property="og:type" content="article">
+<meta property="og:title" content="多实例学习与ABMIL">
+<meta property="og:url" content="https://dhkkkkkk.github.io/2026/11/03/MIL/index.html">
+<meta property="og:site_name" content="小董的BLOG">
+<meta property="og:description" content="Multiple Instance Learning 多实例学习本文以问题清单记录学习过程，后续在各问题下补充自己的理解、例子和实验结果。 主要阅读材料：Carbonneau 等，Multiple Instance Learning: A Survey of Problem Characteristics and Applications。  阅读定位：当前使用的是 arXiv:1612.0336">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-11-03T07:45:03.000Z">
+<meta property="article:modified_time" content="2026-11-13T09:11:36.794Z">
+<meta property="article:author" content="dhk">
+<meta property="article:tag" content="深度学习">
+<meta name="twitter:card" content="summary">
+
+<link rel="canonical" href="https://dhkkkkkk.github.io/2026/11/03/MIL/">
+
+
+<script id="page-configurations">
+  // https://hexo.io/docs/variables.html
+  CONFIG.page = {
+    sidebar: "",
+    isHome : false,
+    isPost : true,
+    lang   : 'zh-CN'
+  };
+</script>
+<link rel="stylesheet" href="//cdn.jsdelivr.net/gh/theme-next/theme-next-needmoreshare2@1/needsharebutton.min.css"><style>
+#needsharebutton-postbottom {
+  cursor: pointer;
+  height: 26px;
+  margin-top: 10px;
+  position: relative;
+}
+#needsharebutton-postbottom .btn {
+  border: 1px solid $btn-default-border-color;
+  border-radius: 3px;
+  display: initial;
+  padding: 1px 4px;
+}
+</style>
+  <title>多实例学习与ABMIL | 小董的BLOG</title>
+  
+
+
+
+
+
+
+  <noscript>
+  <style>
+  .use-motion .brand,
+  .use-motion .menu-item,
+  .sidebar-inner,
+  .use-motion .post-block,
+  .use-motion .pagination,
+  .use-motion .comments,
+  .use-motion .post-header,
+  .use-motion .post-body,
+  .use-motion .collection-header { opacity: initial; }
+
+  .use-motion .site-title,
+  .use-motion .site-subtitle {
+    opacity: initial;
+    top: initial;
+  }
+
+  .use-motion .logo-line-before i { left: initial; }
+  .use-motion .logo-line-after i { right: initial; }
+  </style>
+</noscript>
+
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+<!-- hexo injector head_end end --></head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+  <div class="container use-motion">
+    <div class="headband"></div>
+
+    <header class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏">
+      <span class="toggle-line toggle-line-first"></span>
+      <span class="toggle-line toggle-line-middle"></span>
+      <span class="toggle-line toggle-line-last"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <span class="logo-line-before"><i></i></span>
+      <h1 class="site-title">小董的BLOG</h1>
+      <span class="logo-line-after"><i></i></span>
+    </a>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+
+<nav class="site-nav">
+  <ul id="menu" class="main-menu menu">
+        <li class="menu-item menu-item-home">
+
+    <a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a>
+
+  </li>
+        <li class="menu-item menu-item-目录">
+
+    <a href="/tags/" rel="section"><i class="fa fa-tag fa-fw"></i>目录</a>
+
+  </li>
+        <li class="menu-item menu-item-archives">
+
+    <a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a>
+
+  </li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+        <div class="search-header">
+  <span class="search-icon">
+    <i class="fa fa-search"></i>
+  </span>
+  <div class="search-input-container">
+    <input autocomplete="off" autocapitalize="off"
+           placeholder="搜索..." spellcheck="false"
+           type="search" class="search-input">
+  </div>
+  <span class="popup-btn-close">
+    <i class="fa fa-times-circle"></i>
+  </span>
+</div>
+<div id="search-result">
+  <div id="no-result">
+    <i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>
+  </div>
+</div>
+
+    </div>
+  </div>
+
+</div>
+    </header>
+
+    
+  <div class="back-to-top">
+    <i class="fa fa-arrow-up"></i>
+    <span>0%</span>
+  </div>
+
+
+    <main class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          
+
+          <div class="content post posts-expand">
+            
+
+    
+  
+  
+  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2026/11/03/MIL/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/zoe.gif">
+      <meta itemprop="name" content="dhk">
+      <meta itemprop="description" content="记录一些学习日常">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="小董的BLOG">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          多实例学习与ABMIL
+        </h1>
+
+        <div class="post-meta">
+		  
+		  
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-calendar"></i>
+              </span>
+              <span class="post-meta-item-text">发表于</span>
+
+              <time title="创建时间：2026-11-03 15:45:03" itemprop="dateCreated datePublished" datetime="2026-11-03T15:45:03+08:00">2026-11-03</time>
+            </span>
+              <span class="post-meta-item">
+                <span class="post-meta-item-icon">
+                  <i class="far fa-calendar-check"></i>
+                </span>
+                <span class="post-meta-item-text">更新于</span>
+                <time title="修改时间：2026-11-13 17:11:36" itemprop="dateModified" datetime="2026-11-13T17:11:36+08:00">2026-11-13</time>
+              </span>
+
+          
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+      
+        <h1 id="Multiple-Instance-Learning-多实例学习"><a href="#Multiple-Instance-Learning-多实例学习" class="headerlink" title="Multiple Instance Learning 多实例学习"></a>Multiple Instance Learning 多实例学习</h1><p>本文以问题清单记录学习过程，后续在各问题下补充自己的理解、例子和实验结果。</p>
+<p>主要阅读材料：Carbonneau 等，<em>Multiple Instance Learning: A Survey of Problem Characteristics and Applications</em>。</p>
+<blockquote>
+<p>阅读定位：当前使用的是 arXiv:1612.03365v1（2016 年初稿，共 37 页），下文页码对应这一版本。其期刊版本发表于 2018 年。综述中的方法比较和未来方向应结合当时背景理解。</p>
+</blockquote>
+<h2 id="为什么需要多实例学习"><a href="#为什么需要多实例学习" class="headerlink" title="为什么需要多实例学习"></a>为什么需要多实例学习</h2><p>多实例学习（MIL）是一种<strong>弱监督学习方式</strong>，其中训练实例被组织成集合，称为包，并且为整个包提供一个标签，通俗来说，就是<strong>一个包被视为一个带标签的样本</strong>，而包又由若干不同实例组成，而不是像图像一样仅分为不同通道，由于每个实例并没有对应标签，因此其是弱监督学习。</p>
+<p>多实例学习主要解决的也是标签标注问题，普通监督学习采用的是样本-标签一一对应的组合，当样本增多，标注成本也会极高，同时，在一些场景中，我们也无法获得每个样本的标签；而多实例学习中，我们只需要“包”的标签，以病理图像分类为例：一张切片（包）可能被切成上千个小图块（实例）。我们<strong>只知道整张切片“有癌”或“无癌”<u>（包标签）</u>，但不知道哪些图块含有癌细胞<u>（实例无标签，含有癌细胞的图块为正实例，其余为负实例，一个包可能为全负）</u></strong>。多实例学习利用这种<strong>切片级标签</strong>来训练模型，最终判断整张切片是否有癌。</p>
+<p>MIL的问题特性可分为四大类：</p>
+<ul>
+<li>预测层面</li>
+<li>包组成</li>
+<li>数据分布</li>
+<li>标签不确定性（主要包括噪声和歧义，本文暂不展开）</li>
+</ul>
+<h2 id="MIL-对包与实例的关系作了什么假设"><a href="#MIL-对包与实例的关系作了什么假设" class="headerlink" title="MIL 对包与实例的关系作了什么假设"></a>MIL 对包与实例的关系作了什么假设</h2><p><u>标准的MIL假设</u>认为所有负包都只包含负实例，而正包至少包含一个正实例。这些正实例通常被称为<strong><u>witness</u></strong>。<br>设一个包为 $X=\{x_1,x_2,\ldots,x_N\}$，其中 $x_i$ 是第 $i$ 个实例，$y_i\in\{-1,+1\}$ 是其真实标签，$Y\in\{-1,+1\}$ 是包标签，则标准 MIL 假设可表示为：</p>
+<script type="math/tex; mode=display">
+Y =
+\begin{cases}
++1, & \text{if } \exists i\in\{1,\ldots,N\},\; y_i=+1, \\
+-1, & \text{if } \forall i\in\{1,\ldots,N\},\; y_i=-1.
+\end{cases}</script><p>其中，Y为包X的标签，+1 表示正类，-1 表示负类；y为实例x的标签。</p>
+<p>当然，标准假设在某些情况下是需要放宽的，例如在一些情况下，<strong>包的标签不能仅通过单个实例就决定</strong>，比如对于沙滩图像的分类，需要同时存在“沙漠”和“海洋”实例<strong>（多实例交互）</strong>；在道路交通检测中，只有出现多个“车”（正实例）时，才能被判断为堵车<strong>（多个正实例数量）</strong>。这种假设称为<strong><u>collective assumption</u></strong>。</p>
+<h2 id="到底要预测包还是预测实例"><a href="#到底要预测包还是预测实例" class="headerlink" title="到底要预测包还是预测实例"></a>到底要预测包还是预测实例</h2><p>对于MIL在分类任务中的使用，可以分为<strong>实例级（Instance-level，后续简称IL）和包级（Bag-level，BL）</strong>，需要注意的是，实例分类和包分类的决策是不同，因为训练虽是以数据集的形式进行，但实例级目标是对每个实例单独分类，因此两种预测方式所对应的优化目标（loss）是不同的。</p>
+<p>这两个任务的主要区别在于对于<strong><u>错误实例</u></strong>的分类成本。在标准MIL假设下，BL的一个包中只要包含一个正实例就会被标记为正包，也就是说我们只要在若干实例中找到1个正实例即可，<strong>其他实例的预测正确与否不会影响BL正包的预测结果（会出现包预测正确，但实例出现大量错误的情况）</strong>；同样地，对于负包，<strong>只要有一个实例被误判为正，整个负包就会被错误预测为正包</strong>。因此，<strong><u>使用包准确率作为优化目标的算法，可能会学习到次优的分类边界</u></strong>。</p>
+<h2 id="包的组成与影响学习难度的因素"><a href="#包的组成与影响学习难度的因素" class="headerlink" title="包的组成与影响学习难度的因素"></a>包的组成与影响学习难度的因素</h2><h3 id="Witness-Rate"><a href="#Witness-Rate" class="headerlink" title="Witness Rate"></a>Witness Rate</h3><p>对于BL预测，可以理解为是<strong>将实例提供的信息通过某种方式进行<u>汇总</u></strong>。因此可以分为两个思路：1.分别预测每个实例标签，再聚合为包预测结果（这在训练中需要提供实例标签，其实本质就是监督任务+聚合）；2.将各实例在特征层就聚合，最后输出一个包预测。</p>
+<p>无论是哪种方法，都会受到一个关键参数的影响，即刚刚提到的Witness在包内的比例-WR。对于WR高的情况，基本可以假设实例标签与包标签相同，即当前多实例问题变为一个带噪声的普通监督任务，此时任务也较简单，因为基本仅通过将实例（无论是标签还是特征）<strong>通过平均聚合的方式，就可以实现BL</strong>；但是当WR较低时，意味着此时实例出现严重的类别不平衡，<strong>简单的平均聚合方式就十分有限</strong>，而如果我们降低约束条件，例如仅通过一个正实例即认为满足约束，就会出现上一节提到的情况，在WR较高时，负包的预测容易出现错误。因此更好的方式是<strong><u>使用更加高级的聚合手段</u></strong>。</p>
+<h3 id="包内相似性"><a href="#包内相似性" class="headerlink" title="包内相似性"></a>包内相似性</h3><p>对于MIL的一个包，我们当然是希望正负实例的分布是独立的，但面对大部分任务，这都是不可能的。通常在同一个包中，部分实例之间会共享一些相似性（例如人脸识别中可能会有多个patch都截取到了人脸部分，STFT频谱中每一时间帧之间也会因为overlap存在相似性等），而这些相似性也可能不会普遍存在，而只存在于部分包中。这些相似性会导致<strong><u>每个包之间的正、负实例出现不同的分布</u></strong>，从而对学习造成困难。</p>
+<h3 id="实例共现，一把双刃剑"><a href="#实例共现，一把双刃剑" class="headerlink" title="实例共现，一把双刃剑"></a>实例共现，一把双刃剑</h3><p>在一些情况下，部分实例会共享某种语义关系，例如刀和叉经常一起出现，熊通常出现在自然环境中。实例共现在很多情况下对提升准确率有帮助，很多算法也都间接地利用了共现现象，但共现也会在一些情况下造成干扰。举个例子，我们现在想判断一段录音中是否出现鸟A的叫声，并且已知鸟A和鸟B生活在同一场合，经常一起出现。<strong><u>因此鸟B的叫声可以作为辅助线索帮助判断鸟A，但同时，算法也可能直接将鸟B当作鸟A。</u></strong>总结一下，在BL层预测上（判断录音是否有鸟A），该共现起到了帮助；但是在IL层（哪一段是鸟A），该共现会引入干扰。</p>
+<h3 id="实例之间的空间、时间或其他结构"><a href="#实例之间的空间、时间或其他结构" class="headerlink" title="实例之间的空间、时间或其他结构"></a>实例之间的空间、时间或其他结构</h3><p>除了共现，实例之间还可能存在其他的空间、时间结构。例如对于一段人走路的视频，如果不考虑帧之间的时间关系，很难区分一个人是再向哪个方向走。这些结构关系也可以被利用于预测，这里不再更多展开了。</p>
+<h2 id="数据分布"><a href="#数据分布" class="headerlink" title="数据分布"></a>数据分布</h2><h3 id="正实例的多模态分布"><a href="#正实例的多模态分布" class="headerlink" title="正实例的多模态分布"></a>正实例的多模态分布</h3><p>一些MIL算法假设正样本位于特征空间的单个簇或区域中，然后寻找一个区域使其包含的正实例最多以此完成分类等任务，这个假设在简单MIL任务中是合理的，但不是所有任务都适用。例如，在对蚂蚁分类的图像任务中，蚂蚁可以是黑色、红色或黄色，它们可能有翅膀，身体形状也会因种类和阶级而不同，它们的外观还会随着观察角度变化。因此<strong>不太可能在特征空间中有一个紧凑的区域能涵盖所有这些变化</strong>。因此，现在也有不少MIL算法可以对多个正向簇进行建模。</p>
+<h3 id="负实例的建模问题"><a href="#负实例的建模问题" class="headerlink" title="负实例的建模问题"></a>负实例的建模问题</h3><p>对于MIL来说，正实例在训练和测试中的分布应该是相同的，但是训练集中的负实例却不能完全代表实际负实例分布。例如，在识别人类的任务中，算法可以建模各种人类（正实例）的分布，但是<strong>却不可能建模所有负实例</strong>，因为人类几乎可以出现在各种不同场景中，而训练集不可能涵盖所有场景，因此负实例的这种特性会<strong>导致一些全局建模MIL算法在某些场景下的性能下降</strong>。针对这个问题，很多MIL算法提出了<strong>仅建模正实例</strong>的方法，通过充分的正实例学习，当建模负实例时，其在特征空间上分布应离正实例区域较远，因此可以判定为负实例。</p>
+<h1 id="Attention-based-Deep-MIL（ABMIL）"><a href="#Attention-based-Deep-MIL（ABMIL）" class="headerlink" title="Attention-based Deep MIL（ABMIL）"></a>Attention-based Deep MIL（ABMIL）</h1><p>后续阅读材料为 Ilse、Tomczak 和 Welling 的 <em>Attention-based Deep Multiple Instance Learning</em>（ICML 2018）。以下公式按列向量记法书写，实验结果来自原论文。 <a target="_blank" rel="noopener" href="https://proceedings.mlr.press/v80/ilse18a.html">原论文</a></p>
+<h2 id="为什么实例数量可变？什么是对实例排列不变的聚合？"><a href="#为什么实例数量可变？什么是对实例排列不变的聚合？" class="headerlink" title="为什么实例数量可变？什么是对实例排列不变的聚合？"></a>为什么实例数量可变？什么是对实例排列不变的聚合？</h2><p>如果只交换包内实例的排列，每个实例的特征和注意力权重会一起换位。softmax 的分母与加权求和的结果都不变，所以包预测不变。<strong>简单来说，就是每个实例单独生成分数，并且最后和都会对应加权并求和为最终表示包预测的一维表示，因此包预测跟实例数量是无关的。</strong></p>
+<h2 id="平均池化与最大池化怎样得到包表示？各有什么局限？"><a href="#平均池化与最大池化怎样得到包表示？各有什么局限？" class="headerlink" title="平均池化与最大池化怎样得到包表示？各有什么局限？"></a>平均池化与最大池化怎样得到包表示？各有什么局限？</h2><p>在特征层做平均池化时，有：</p>
+<script type="math/tex; mode=display">
+z=\frac{1}{K}\sum_{k=1}^K h_k</script><p>最大池化则对每个特征维度分别取最大值，即：</p>
+<script type="math/tex; mode=display">
+z_m=\max_k h_{k,m}</script><p>后一种方式得到的各维最大值可能来自不同实例。原论文也比较了先预测实例分数、再对分数做平均或取最大值的 instance-based 路径。</p>
+<p>以一个含 1 张 9 和 19 张其他数字的包为例，平均池化只给每张图 1/20的权重，导致唯一正实例的信号可能被稀释，<strong>这对于正实例比例偏小的包预测是不利的</strong>。最大池化对实例分数取最大值契合“至少有一个正实例”的标签规则，但一次高分误判就可能把负包判成正包，<strong>鲁棒性差</strong>。两种池化的规则固定，注意力则学习如何分配权重。 </p>
+<h2 id="为什么不能直接把注意力权重当成实例为正的概率或真实标签"><a href="#为什么不能直接把注意力权重当成实例为正的概率或真实标签" class="headerlink" title="为什么不能直接把注意力权重当成实例为正的概率或真实标签"></a>为什么不能直接把注意力权重当成实例为正的概率或真实标签</h2><p>最直接的例子是一个只含数字 <code>3</code> 的负包。<strong><u>包内只有一张图，softmax 后它的注意力权重必然是 1</u></strong>。这表示包向量完全由这张图的特征构成。分类器仍然可以根据这个特征把包判为负类。</p>
+<p>总的来说，注意力权重<strong><u>只能反映当前包内的实例的相对关注情况</u></strong>，可以把高注意力实例当作<strong>优先检查的候选</strong>，但不能直接对应真实标签。</p>
+<h2 id="一个简单ABMIL模型代码阅读"><a href="#一个简单ABMIL模型代码阅读" class="headerlink" title="一个简单ABMIL模型代码阅读"></a>一个简单ABMIL模型代码阅读</h2><p><a target="_blank" rel="noopener" href="https://github.com/AMLab-Amsterdam/AttentionDeepMIL">AMLab-Amsterdam/AttentionDeepMIL: Implementation of Attention-based Deep Multiple Instance Learning in PyTorch</a></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">class</span> <span class="title class_">Attention</span>(nn.Module):</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self</span>):</span><br><span class="line">        <span class="built_in">super</span>(Attention, self).__init__()</span><br><span class="line">        self.M = <span class="number">500</span></span><br><span class="line">        self.L = <span class="number">128</span></span><br><span class="line">        self.ATTENTION_BRANCHES = <span class="number">1</span></span><br><span class="line"></span><br><span class="line">        <span class="comment">#统一特征提取层</span></span><br><span class="line">        self.feature_extractor_part1 = nn.Sequential( </span><br><span class="line">            nn.Conv2d(<span class="number">1</span>, <span class="number">20</span>, kernel_size=<span class="number">5</span>),</span><br><span class="line">            nn.ReLU(),</span><br><span class="line">            nn.MaxPool2d(<span class="number">2</span>, stride=<span class="number">2</span>),</span><br><span class="line">            nn.Conv2d(<span class="number">20</span>, <span class="number">50</span>, kernel_size=<span class="number">5</span>),</span><br><span class="line">            nn.ReLU(),</span><br><span class="line">            nn.MaxPool2d(<span class="number">2</span>, stride=<span class="number">2</span>)</span><br><span class="line">        )</span><br><span class="line">		</span><br><span class="line">        <span class="comment">#实例编码，将每个实例统一投影到隐藏层</span></span><br><span class="line">        self.feature_extractor_part2 = nn.Sequential(</span><br><span class="line">            nn.Linear(<span class="number">50</span> * <span class="number">4</span> * <span class="number">4</span>, self.M),</span><br><span class="line">            nn.ReLU(),</span><br><span class="line">        )</span><br><span class="line"></span><br><span class="line">        <span class="comment">#注意力分数计算，将每个实例投影为1个分数（分数数量由ATTENTION_BRANCHES参数控制）</span></span><br><span class="line">        self.attention = nn.Sequential(</span><br><span class="line">            nn.Linear(self.M, self.L), <span class="comment"># matrix V</span></span><br><span class="line">            nn.Tanh(),</span><br><span class="line">            nn.Linear(self.L, self.ATTENTION_BRANCHES) <span class="comment"># matrix w (or vector w if self.ATTENTION_BRANCHES==1)</span></span><br><span class="line">        )</span><br><span class="line"></span><br><span class="line">        self.classifier = nn.Sequential(</span><br><span class="line">            nn.Linear(self.M*self.ATTENTION_BRANCHES, <span class="number">1</span>),</span><br><span class="line">            nn.Sigmoid()</span><br><span class="line">        )</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">forward</span>(<span class="params">self, x</span>):</span><br><span class="line">        x = x.squeeze(<span class="number">0</span>)</span><br><span class="line"></span><br><span class="line">        H = self.feature_extractor_part1(x) <span class="comment">#in:[K, 1, 28, 28], out:[K, 50, 4, 4]</span></span><br><span class="line">        H = H.view(-<span class="number">1</span>, <span class="number">50</span> * <span class="number">4</span> * <span class="number">4</span>)</span><br><span class="line">        H = self.feature_extractor_part2(H)  <span class="comment"># Kx500</span></span><br><span class="line"></span><br><span class="line">        A = self.attention(H)  <span class="comment"># Kx1 (ATTENTION_BRANCHES = 1)</span></span><br><span class="line">        A = torch.transpose(A, <span class="number">1</span>, <span class="number">0</span>)  <span class="comment"># 1xK,对应每个实例的分数</span></span><br><span class="line">        A = F.softmax(A, dim=<span class="number">1</span>)  <span class="comment"># softmax包内实例得分</span></span><br><span class="line"></span><br><span class="line">        Z = torch.mm(A, H)  <span class="comment"># 根据K个分数，对K个隐藏层进行加权求和，得到1x500的最终聚合特征</span></span><br><span class="line"></span><br><span class="line">        Y_prob = self.classifier(Z)	<span class="comment">#将聚合特征投影为1维概率</span></span><br><span class="line">        Y_hat = torch.ge(Y_prob, <span class="number">0.5</span>).<span class="built_in">float</span>() <span class="comment">#概率&gt;0.5表表示包为正包</span></span><br><span class="line"></span><br><span class="line">        <span class="keyword">return</span> Y_prob, Y_hat, A</span><br><span class="line"></span><br><span class="line">    <span class="comment"># 简单计算预测误差</span></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">calculate_classification_error</span>(<span class="params">self, X, Y</span>):</span><br><span class="line">        Y = Y.<span class="built_in">float</span>()</span><br><span class="line">        _, Y_hat, _ = self.forward(X)</span><br><span class="line">        error = <span class="number">1.</span> - Y_hat.eq(Y).cpu().<span class="built_in">float</span>().mean().data.item()</span><br><span class="line"></span><br><span class="line">        <span class="keyword">return</span> error, Y_hat</span><br><span class="line"></span><br><span class="line">    <span class="comment"># 二元交叉熵计算</span></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">calculate_objective</span>(<span class="params">self, X, Y</span>):</span><br><span class="line">        Y = Y.<span class="built_in">float</span>()</span><br><span class="line">        Y_prob, _, A = self.forward(X)</span><br><span class="line">        Y_prob = torch.clamp(Y_prob, <span class="built_in">min</span>=<span class="number">1e-5</span>, <span class="built_in">max</span>=<span class="number">1.</span> - <span class="number">1e-5</span>)</span><br><span class="line">        neg_log_likelihood = -<span class="number">1.</span> * (Y * torch.log(Y_prob) + (<span class="number">1.</span> - Y) * torch.log(<span class="number">1.</span> - Y_prob))  <span class="comment"># negative log bernoulli</span></span><br><span class="line"></span><br><span class="line">        <span class="keyword">return</span> neg_log_likelihood, A</span><br></pre></td></tr></table></figure>
+<p>以上就是一个简单的基于CNN的ABMIL，其实其中的MIL就可以理解为在普通模型最后添加了某种聚合算法。以上代码中，输入为[K, 1, 28, 28]，k为实例个数（也就是说该模型输入就是已经划分好的实例，而不是整包），而不是batchsize，这意味着该模型每次forward都只能计算一个包，而无法直接设置大于1的batchsize。也就是说，在CNN阶段，实例个数k可以被视作是batchsize。而对于该模型，最简单的方式是通过梯度积累的方式训练模型，虽然效率不会太高。</p>
+<p>btw，该代码还提供了另一个注意力计算方式，采用门控的方式，计算更加灵活：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br></pre></td><td class="code"><pre><span class="line">......</span><br><span class="line">    </span><br><span class="line">    self.attention_V = nn.Sequential(</span><br><span class="line">        nn.Linear(self.M, self.L), <span class="comment"># matrix V</span></span><br><span class="line">        nn.Tanh()</span><br><span class="line">    )</span><br><span class="line"></span><br><span class="line">    self.attention_U = nn.Sequential(</span><br><span class="line">        nn.Linear(self.M, self.L), <span class="comment"># matrix U</span></span><br><span class="line">        nn.Sigmoid()</span><br><span class="line">    )</span><br><span class="line"></span><br><span class="line">    self.attention_w = nn.Linear(self.L, self.ATTENTION_BRANCHES) <span class="comment"># matrix w (or vector w if self.ATTENTION_BRANCHES==1)</span></span><br><span class="line"></span><br><span class="line">    self.classifier = nn.Sequential(</span><br><span class="line">        nn.Linear(self.M*self.ATTENTION_BRANCHES, <span class="number">1</span>),</span><br><span class="line">        nn.Sigmoid()</span><br><span class="line">    )</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">forward</span>(<span class="params">self, x</span>):</span><br><span class="line">    x = x.squeeze(<span class="number">0</span>)</span><br><span class="line"></span><br><span class="line">    H = self.feature_extractor_part1(x)</span><br><span class="line">    H = H.view(-<span class="number">1</span>, <span class="number">50</span> * <span class="number">4</span> * <span class="number">4</span>)</span><br><span class="line">    H = self.feature_extractor_part2(H)  <span class="comment"># 相同的隐藏层</span></span><br><span class="line"></span><br><span class="line">    A_V = self.attention_V(H)  <span class="comment"># KxL 注意力特征，使用tanh表示特征</span></span><br><span class="line">    A_U = self.attention_U(H)  <span class="comment"># KxL 注意力门控，使用sigmoid表示门控，压低低值，保留高值</span></span><br><span class="line">    A = self.attention_w(A_V * A_U) <span class="comment"># Kx1  将门控结果（逐元素相乘）进行打分</span></span><br><span class="line">    A = torch.transpose(A, <span class="number">1</span>, <span class="number">0</span>) </span><br><span class="line">    A = F.softmax(A, dim=<span class="number">1</span>)  <span class="comment"># softmax</span></span><br><span class="line">    Z = torch.mm(A, H)  <span class="comment"># 1x500，所有实例的聚合特征</span></span><br><span class="line">    </span><br><span class="line">......</span><br></pre></td></tr></table></figure>
+<h2 id="参考文献"><a href="#参考文献" class="headerlink" title="参考文献"></a>参考文献</h2><ol>
+<li>Carbonneau, M.-A., et al. <em>Multiple Instance Learning: A Survey of Problem Characteristics and Applications</em>. <a target="_blank" rel="noopener" href="https://arxiv.org/abs/1612.03365">arXiv 预印本</a>；期刊版本：Pattern Recognition, 77, 329–353, 2018。</li>
+<li>Ilse, M., Tomczak, J., &amp; Welling, M. <em>Attention-based Deep Multiple Instance Learning</em>. ICML 2018, 2127–2136. <a target="_blank" rel="noopener" href="https://proceedings.mlr.press/v80/ilse18a.html">论文与 PDF</a>。</li>
+</ol>
+
+    </div>
+
+    
+    
+    <div class="post-widgets">
+      <div id="needsharebutton-postbottom">
+        <span class="btn">
+          <i class="fa fa-share-alt" aria-hidden="true"></i>
+        </span>
+      </div>
+    </div>
+
+      <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/%E6%B7%B1%E5%BA%A6%E5%AD%A6%E4%B9%A0/" rel="tag"><i class="fa fa-tag"></i># 深度学习</a>
+          </div>
+
+        
+
+
+        
+    <div class="post-nav">
+      <div class="post-nav-item">
+    <a href="/2026/09/29/filter/" rel="prev" title="滤波器复习">
+      <i class="fa fa-chevron-left"></i> 滤波器复习
+    </a></div>
+      <div class="post-nav-item"></div>
+    </div>
+      </footer>
+    
+  </article>
+  
+  
+  
+
+
+
+          </div>
+          
+
+<script>
+  window.addEventListener('tabs:register', () => {
+    let { activeClass } = CONFIG.comments;
+    if (CONFIG.comments.storage) {
+      activeClass = localStorage.getItem('comments_active') || activeClass;
+    }
+    if (activeClass) {
+      let activeTab = document.querySelector(`a[href="#comment-${activeClass}"]`);
+      if (activeTab) {
+        activeTab.click();
+      }
+    }
+  });
+  if (CONFIG.comments.storage) {
+    window.addEventListener('tabs:click', event => {
+      if (!event.target.matches('.tabs-comment .tab-content .tab-pane')) return;
+      let commentClass = event.target.classList[1];
+      localStorage.setItem('comments_active', commentClass);
+    });
+  }
+</script>
+
+        </div>
+          
+  
+  <div class="toggle sidebar-toggle">
+    <span class="toggle-line toggle-line-first"></span>
+    <span class="toggle-line toggle-line-middle"></span>
+    <span class="toggle-line toggle-line-last"></span>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sidebar-inner">
+
+      <ul class="sidebar-nav motion-element">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <!--noindex-->
+      <div class="post-toc-wrap sidebar-panel">
+          <div class="post-toc motion-element"><ol class="nav"><li class="nav-item nav-level-1"><a class="nav-link" href="#Multiple-Instance-Learning-%E5%A4%9A%E5%AE%9E%E4%BE%8B%E5%AD%A6%E4%B9%A0"><span class="nav-number">1.</span> <span class="nav-text">Multiple Instance Learning 多实例学习</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E9%9C%80%E8%A6%81%E5%A4%9A%E5%AE%9E%E4%BE%8B%E5%AD%A6%E4%B9%A0"><span class="nav-number">1.1.</span> <span class="nav-text">为什么需要多实例学习</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#MIL-%E5%AF%B9%E5%8C%85%E4%B8%8E%E5%AE%9E%E4%BE%8B%E7%9A%84%E5%85%B3%E7%B3%BB%E4%BD%9C%E4%BA%86%E4%BB%80%E4%B9%88%E5%81%87%E8%AE%BE"><span class="nav-number">1.2.</span> <span class="nav-text">MIL 对包与实例的关系作了什么假设</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%88%B0%E5%BA%95%E8%A6%81%E9%A2%84%E6%B5%8B%E5%8C%85%E8%BF%98%E6%98%AF%E9%A2%84%E6%B5%8B%E5%AE%9E%E4%BE%8B"><span class="nav-number">1.3.</span> <span class="nav-text">到底要预测包还是预测实例</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8C%85%E7%9A%84%E7%BB%84%E6%88%90%E4%B8%8E%E5%BD%B1%E5%93%8D%E5%AD%A6%E4%B9%A0%E9%9A%BE%E5%BA%A6%E7%9A%84%E5%9B%A0%E7%B4%A0"><span class="nav-number">1.4.</span> <span class="nav-text">包的组成与影响学习难度的因素</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#Witness-Rate"><span class="nav-number">1.4.1.</span> <span class="nav-text">Witness Rate</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%8C%85%E5%86%85%E7%9B%B8%E4%BC%BC%E6%80%A7"><span class="nav-number">1.4.2.</span> <span class="nav-text">包内相似性</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%AE%9E%E4%BE%8B%E5%85%B1%E7%8E%B0%EF%BC%8C%E4%B8%80%E6%8A%8A%E5%8F%8C%E5%88%83%E5%89%91"><span class="nav-number">1.4.3.</span> <span class="nav-text">实例共现，一把双刃剑</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%AE%9E%E4%BE%8B%E4%B9%8B%E9%97%B4%E7%9A%84%E7%A9%BA%E9%97%B4%E3%80%81%E6%97%B6%E9%97%B4%E6%88%96%E5%85%B6%E4%BB%96%E7%BB%93%E6%9E%84"><span class="nav-number">1.4.4.</span> <span class="nav-text">实例之间的空间、时间或其他结构</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%95%B0%E6%8D%AE%E5%88%86%E5%B8%83"><span class="nav-number">1.5.</span> <span class="nav-text">数据分布</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%AD%A3%E5%AE%9E%E4%BE%8B%E7%9A%84%E5%A4%9A%E6%A8%A1%E6%80%81%E5%88%86%E5%B8%83"><span class="nav-number">1.5.1.</span> <span class="nav-text">正实例的多模态分布</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E8%B4%9F%E5%AE%9E%E4%BE%8B%E7%9A%84%E5%BB%BA%E6%A8%A1%E9%97%AE%E9%A2%98"><span class="nav-number">1.5.2.</span> <span class="nav-text">负实例的建模问题</span></a></li></ol></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#Attention-based-Deep-MIL%EF%BC%88ABMIL%EF%BC%89"><span class="nav-number">2.</span> <span class="nav-text">Attention-based Deep MIL（ABMIL）</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E5%AE%9E%E4%BE%8B%E6%95%B0%E9%87%8F%E5%8F%AF%E5%8F%98%EF%BC%9F%E4%BB%80%E4%B9%88%E6%98%AF%E5%AF%B9%E5%AE%9E%E4%BE%8B%E6%8E%92%E5%88%97%E4%B8%8D%E5%8F%98%E7%9A%84%E8%81%9A%E5%90%88%EF%BC%9F"><span class="nav-number">2.1.</span> <span class="nav-text">为什么实例数量可变？什么是对实例排列不变的聚合？</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%B9%B3%E5%9D%87%E6%B1%A0%E5%8C%96%E4%B8%8E%E6%9C%80%E5%A4%A7%E6%B1%A0%E5%8C%96%E6%80%8E%E6%A0%B7%E5%BE%97%E5%88%B0%E5%8C%85%E8%A1%A8%E7%A4%BA%EF%BC%9F%E5%90%84%E6%9C%89%E4%BB%80%E4%B9%88%E5%B1%80%E9%99%90%EF%BC%9F"><span class="nav-number">2.2.</span> <span class="nav-text">平均池化与最大池化怎样得到包表示？各有什么局限？</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E8%83%BD%E7%9B%B4%E6%8E%A5%E6%8A%8A%E6%B3%A8%E6%84%8F%E5%8A%9B%E6%9D%83%E9%87%8D%E5%BD%93%E6%88%90%E5%AE%9E%E4%BE%8B%E4%B8%BA%E6%AD%A3%E7%9A%84%E6%A6%82%E7%8E%87%E6%88%96%E7%9C%9F%E5%AE%9E%E6%A0%87%E7%AD%BE"><span class="nav-number">2.3.</span> <span class="nav-text">为什么不能直接把注意力权重当成实例为正的概率或真实标签</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E4%B8%AA%E7%AE%80%E5%8D%95ABMIL%E6%A8%A1%E5%9E%8B%E4%BB%A3%E7%A0%81%E9%98%85%E8%AF%BB"><span class="nav-number">2.4.</span> <span class="nav-text">一个简单ABMIL模型代码阅读</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8F%82%E8%80%83%E6%96%87%E7%8C%AE"><span class="nav-number">2.5.</span> <span class="nav-text">参考文献</span></a></li></ol></li></ol></div>
+      </div>
+      <!--/noindex-->
+
+      <div class="site-overview-wrap sidebar-panel">
+        <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="dhk"
+      src="/images/zoe.gif">
+  <p class="site-author-name" itemprop="name">dhk</p>
+  <div class="site-description" itemprop="description">记录一些学习日常</div>
+</div>
+<div class="site-state-wrap motion-element">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+          <a href="/archives/">
+        
+          <span class="site-state-item-count">77</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-tags">
+            <a href="/tags/">
+        <span class="site-state-item-count">12</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author motion-element">
+      <span class="links-of-author-item">
+        <a href="https://github.com/dhkkkkkk" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;dhkkkkkk" rel="noopener" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="/1154012965@qq.com" title="QQ email → 1154012965@qq.com"><i class="fa fa-envelope fa-fw"></i>QQ email</a>
+      </span>
+  </div>
+
+
+
+      </div>
+
+    </div>
+  </aside>
+  <div id="sidebar-dimmer"> </div>
+
+
+
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        
+
+        
+
+<div class="copyright">
+  
+  &copy; 
+  <span itemprop="copyrightYear">2026</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span class="author" itemprop="copyrightHolder">dhk</span>
+</div>
+  <div class="powered-by">由 <a href="https://hexo.io/" class="theme-link" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.org/" class="theme-link" rel="noopener" target="_blank">NexT.Gemini</a> 强力驱动
+  </div>
+
+        
+
+
+
+
+
+
+
+
+      </div>
+    </footer>
+  </div>
+
+  
+  <script src="/xxw/anime.min.js"></script>
+  <script src="/xxw/velocity/velocity.min.js"></script>
+  <script src="/xxw/velocity/velocity.ui.min.js"></script>
+
+<script src="/js/utils.js"></script>
+
+<script src="/js/motion.js"></script>
+
+
+<script src="/js/schemes/pisces.js"></script>
+
+
+<script src="/js/next-boot.js"></script>
+
+
+
+
+  
+
+
+
+
+  
+<script src="/js/local-search.js"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  
+
+  
+
+  <script src="//cdn.jsdelivr.net/gh/theme-next/theme-next-needmoreshare2@1/needsharebutton.min.js"></script>
+  <script>
+      pbOptions = {};
+        pbOptions.iconStyle = "box";
+        pbOptions.boxForm = "horizontal";
+        pbOptions.position = "bottomCenter";
+        pbOptions.networks = "Wechat,QQZone,Weibo,Douban,Twitter,Facebook";
+      new needShareButton('#needsharebutton-postbottom', pbOptions);
+  </script>
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","tagMode":false,"log":false,"model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"right","width":150,"height":300},"mobile":{"show":true}});</script><script>
+            window.imageLazyLoadSetting = {
+                isSPA: false,
+                preloadRatio: 1,
+                processImages: null,
+            };
+        </script><script>window.addEventListener("load",function(){var t=/\.(gif|jpg|jpeg|tiff|png)$/i,r=/^data:image\/[a-z]+;base64,/;Array.prototype.slice.call(document.querySelectorAll("img[data-original]")).forEach(function(a){var e=a.parentNode;"A"===e.tagName&&(e.href.match(t)||e.href.match(r))&&(e.href=a.dataset.original)})});</script><script>!function(n){n.imageLazyLoadSetting.processImages=o;var e=n.imageLazyLoadSetting.isSPA,i=n.imageLazyLoadSetting.preloadRatio||1,r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]"));function o(){e&&(r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]")));for(var t,a=0;a<r.length;a++)0<=(t=(t=r[a]).getBoundingClientRect()).bottom&&0<=t.left&&t.top<=(n.innerHeight*i||document.documentElement.clientHeight*i)&&function(){var t,e,n,i,o=r[a];t=o,e=function(){r=r.filter(function(t){return o!==t})},n=new Image,i=t.getAttribute("data-original"),n.onload=function(){t.src=i,e&&e()},t.src!==i&&(n.src=i)}()}o(),n.addEventListener("scroll",function(){var t,e;t=o,e=n,clearTimeout(t.tId),t.tId=setTimeout(function(){t.call(e)},500)})}(this);</script></body>
+</html>

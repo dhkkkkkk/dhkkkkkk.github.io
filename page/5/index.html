@@ -197,6 +197,359 @@
   
   
   <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2025/11/21/LLM/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/zoe.gif">
+      <meta itemprop="name" content="dhk">
+      <meta itemprop="description" content="记录一些学习日常">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="小董的BLOG">
+    </span>
+      <header class="post-header">
+        <h2 class="post-title" itemprop="name headline">
+          
+            <a href="/2025/11/21/LLM/" class="post-title-link" itemprop="url">LLM学习</a>
+        </h2>
+
+        <div class="post-meta">
+		  
+		  
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-calendar"></i>
+              </span>
+              <span class="post-meta-item-text">发表于</span>
+
+              <time title="创建时间：2025-11-21 09:27:07" itemprop="dateCreated datePublished" datetime="2025-11-21T09:27:07+08:00">2025-11-21</time>
+            </span>
+              <span class="post-meta-item">
+                <span class="post-meta-item-icon">
+                  <i class="far fa-calendar-check"></i>
+                </span>
+                <span class="post-meta-item-text">更新于</span>
+                <time title="修改时间：2026-04-02 11:18:53" itemprop="dateModified" datetime="2026-04-02T11:18:53+08:00">2026-04-02</time>
+              </span>
+
+          
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+      
+          <p>本章是在有一定深度学习基础，熟悉attention和transformer结构的基础上写的</p>
+<h1 id="Transformer"><a href="#Transformer" class="headerlink" title="Transformer"></a>Transformer</h1><h2 id="attention的抽象理解"><a href="#attention的抽象理解" class="headerlink" title="attention的抽象理解"></a>attention的抽象理解</h2><p>还是以”I love you“到”我爱你“的翻译任务举例：</p>
+<ul>
+<li>encoder的自注意力：在模型逐字翻译中文的过程中，encoder只计算一次。encoder主要是为了得到英文中“I love you”的语义关系，例如主谓宾结构，或者“这是一个表达情感的语句“等</li>
+<li>decoder的自注意力：当已完成”我“的翻译时，现在decoder的输入则是”我“，在自注意力计算中，decoder则会生成中文”我“的语义</li>
+<li>decoder的交叉注意力：由于”我“这个中文语义中缺失谓语，因此<u>在Q与K的计算中</u>，”love“这个表示谓语的词语会得到更高的关注度（只是举例，实际上不只有这一个原因，但具体训练过程其实我们人类是难以理解的）；将关注度进行softmax后<u>与V相乘</u>，最终会输出一个<strong>与”love”强相关的”I love you”的深层语义表达</strong>（可以理解为：decoder当前需要翻译“love”，并且考虑了“I”和“you”在全文中的含义）。</li>
+<li>decoder尾部：线性层和softmax最后会基于之前的语义表达，输出一个与中文“爱”相似度最高的embedding</li>
+</ul>
+<h2 id="语言模型类型"><a href="#语言模型类型" class="headerlink" title="语言模型类型"></a>语言模型类型</h2><p>语言模型通常分为三种架构类别：</p>
+<ul>
+<li><strong>仅编码器模型</strong>（如 BERT）：这些模型使用双向方法来理解来自两个方向的上下文。它们最适合需要深入理解文本的任务，如<strong>分类、命名实体识别和问答</strong>。</li>
+<li><strong>仅解码器模型</strong>（如 GPT、Llama）：这些模型从左到右处理文本，特别擅长<strong>文本生成</strong>任务。它们可以根据提示完成句子、写文章，甚至生成代码。</li>
+<li><strong>编码器-解码器模型</strong>（如 T5、BART）：这些模型结合了两种方法，使用编码器理解输入，使用解码器生成输出。它们在序列到序列任务中表现出色，如<strong>翻译、摘要和问答</strong>。</li>
+</ul>
+<p>而这些模型通常有两种训练方法：</p>
+<ol>
+<li><strong>掩码语言建模（MLM）</strong>：由像 <strong>BERT 这样的编码器模型</strong>使用，这种方法随机掩盖输入中的一些词元，并训练模型根据周围的上下文预测原始词元。这使得模型能够学习双向上下文（同时关注被掩盖词语之前和之后的词语）。</li>
+<li><strong>因果语言建模（CLM）</strong>：由像 <strong>GPT 这样的解码器模型</strong>使用，这种方法根据序列中所有之前的词元来预测下一个词元。模型只能使用左侧（之前的词元）的上下文来预测下一个词元。</li>
+</ol>
+<h2 id="常规架构（encoder-decoder）"><a href="#常规架构（encoder-decoder）" class="headerlink" title="常规架构（encoder-decoder）"></a>常规架构（encoder-decoder）</h2><p>该结构常见于翻译、语音转录等需要<strong>理解+较为严格的生成要求</strong>的任务</p>
+<ul>
+<li><p>encoder用于接收源输入并提取特征（例如翻译任务中的待翻译原文）</p>
+</li>
+<li><p>decoder通过encoder输出的特征和之前的输出内容，生成下一个输出</p>
+<p>例如，当要将”I love you”翻译为中文时，encoder接收的便是”I love you”全文，decoder则是按顺序依次生成“我”，“爱”，“你”，而当生成“爱”时，decoder会将”我”与对”I love you“的特征进行attention计算，在训练优异的情况下，”love“这个谓语会被重点关注（被认为是下一个被翻译的对象），decoder会生成一个基于”I“和”you“的”love“深层语义表达，在decoder的最后，该语义表达会与中文”爱“的匹配度最高</p>
+</li>
+</ul>
+<p><a href="https://dhkkkkkk.github.io/2026/01/05/whisper/">Whisper</a>就是典型的该结构（whisper实现了从头到尾的全任务适用，而不需要额外训练下游网络）</p>
+<h2 id="Encoder-only"><a href="#Encoder-only" class="headerlink" title="Encoder-only"></a>Encoder-only</h2><p>该结构强调对<strong>输入的理解</strong>，常用于语义理解、分类任务，本小节以BERT为例</p>
+<p>因为强调“理解”，需要模型对文本有充分的上下文结构理解，因此该类模型通常使用<strong>MLM训练</strong>（见上节），该训练方法即实现了文本双向理解（不同于使用两个相反的RNN）</p>
+<p>另外，BERT还添加了<strong>NSP预测任务</strong>（Next Sentence Prediction），即预测输入的两个句子是否存在上下句关系。在标注时，额外通过对所有token添加一个0or1的embedding来<u>告诉模型当前输入的是一个句子还是两个句子（不是表示它们是不是来自于同一句子！，这是模型自己要学的东西）</u></p>
+<p>另外，BERT添加这些不同训练任务（MLM和NSP）是为了增强模型的学习能力，因为<strong>BERT一般作为上游模型</strong>使用，即使用pre-train的BERT再添加下游网络进行微调从而用于特定任务</p>
+<h2 id="Decoder-only"><a href="#Decoder-only" class="headerlink" title="Decoder-only"></a>Decoder-only</h2><p>该结构常用于像GPT等的<strong>生成任务模型</strong>，适用于开发式生成任务。本小节以GPT为例</p>
+<p>仅使用decoder的结构不代表GPT就不需要对输入进行“理解”，与使用encoder进行“理解”的工作不同，GPT类模型<strong>直接使用同一个decoder进行输入的“理解”与内容的生成</strong></p>
+<h3 id="prefill阶段"><a href="#prefill阶段" class="headerlink" title="prefill阶段"></a>prefill阶段</h3><p>当用户输入一段话prompt时，decoder会将其中的每个token都计算其k,v向量，并存储到 <strong>KV Cache</strong> 中。 KV Cache 就是模型对用户输入“理解结果”的物理存储。在后续生成（Decoding）时，模型不需要重新计算 Prompt，直接通过查询这些 Cache （即将q与prompt的KV cache进行注意力计算）就能“回想起”用户到底问了什么。</p>
+<p>另外，该阶段为<u>并行计算</u>，<strong>其计算得到的 KV cache会直接与decoding阶段的KV cache直接拼接</strong>（append）</p>
+<p>为了加速 Prefill 阶段，工业界采用了多种优化手段：</p>
+<ul>
+<li><strong>FlashAttention:</strong> 通过优化 GPU 上 SRAM 和 HBM 之间的数据传输，极大提升了计算 $O(N^2)$ 注意力矩阵的速度。</li>
+<li><strong>Chunked Prefill:</strong> 将超长的 Prompt 切分成小块（Chunks）处理，防止长文本预填充时瞬间撑爆显存。</li>
+<li><strong>Parallel Prefill &amp; Decode:</strong> 允许模型在处理一个请求的 Prefill 时，同时处理另一个请求的 Decoding，提高吞吐量。</li>
+</ul>
+<h3 id="decoding阶段"><a href="#decoding阶段" class="headerlink" title="decoding阶段"></a>decoding阶段</h3><p>就是正常的decoder生成流程了，现在普遍的做法都是使用KV cache，这样就可以在每次生成新token时<strong>仅使用上一个token</strong>作为decoder输入（q向量），<strong>因为之前的所有已生成token和用户输入都已经作为 KV cache被存储了</strong></p>
+<h2 id="自编码器模型（Autoencoder，AE）"><a href="#自编码器模型（Autoencoder，AE）" class="headerlink" title="自编码器模型（Autoencoder，AE）"></a>自编码器模型（Autoencoder，AE）</h2><p>自编码器为transformer结构在<strong><u>无监督学习</u></strong>上的核心模型。一般为encoder+decoder的<strong>完整端到端<u>串联</u>结构</strong>，这与传统的transformer结构不同。其核心逻辑始终围绕着：通过“压缩-还原”的过程，<strong>学习数据最本质的特征</strong>。</p>
+<p>在自编码器模型中，encoder本质为“特征压缩器”，负责将高维输入映射到<strong>低维空间</strong>（隐向量，与数据语义高度相关）；而decoder则为“特征重建器”，将压缩后的隐向量<strong>还原</strong>为原始维度，在通过解码器重建时，模型必须丢弃噪声和冗余信息——这种“信息瓶颈”（Information Bottleneck）迫使它只<strong>保留最关键的特征</strong>（例如手写数字的轮廓、纹理等）。</p>
+<h3 id="卷积自编码器（CAE）"><a href="#卷积自编码器（CAE）" class="headerlink" title="卷积自编码器（CAE）"></a>卷积自编码器（CAE）</h3><p>用卷积层替代全连接层（编码器用Conv+Pooling，解码器用ConvTranspose反卷积）。保留图像的<strong>空间局部性</strong>特征，在图像任务中性能远超全连接自编码器。</p>
+<h3 id="降噪自编码器（DAE）"><a href="#降噪自编码器（DAE）" class="headerlink" title="降噪自编码器（DAE）"></a>降噪自编码器（DAE）</h3><p>与MAE类似，在输入主动添加噪声（高斯噪声，随机遮挡mask等），让模型<u>重建无噪声原始输入</u>。<strong><u>可直接用于去噪任务，也可单独取训练完的encoder用作上游模型</u></strong></p>
+<h3 id="变分自编码器（VAE）"><a href="#变分自编码器（VAE）" class="headerlink" title="变分自编码器（VAE）"></a>变分自编码器（VAE）</h3><p>传统的AE的encoder输出的是低维隐向量z，而VAE则是<strong>输出x的概率分布参数：均值和方差（均值代表x在隐空间中的最具代表性位置，方差代表不确定性or容错范围）</strong>，避免了传统z离散无约束的缺点，使隐空间符合正态分布。</p>
+<h4 id="重参数化"><a href="#重参数化" class="headerlink" title="重参数化"></a>重参数化</h4><p>由于直接从encoder输出的分布中采样是一个随机过程，无法求导。因此VAE需要引入重参数化：</p>
+<script type="math/tex; mode=display">
+z = \mu + \sigma \odot \epsilon, \quad \epsilon \sim \mathcal{N}(0, I)</script><p>其中ε为从标准正态分布中采样的一个<strong>噪声变量</strong>，这样随机性就被转移了，便可以对均值和方差进行反向传播</p>
+<h4 id="损失函数"><a href="#损失函数" class="headerlink" title="损失函数"></a>损失函数</h4><p>一般的AE一般只使用MSE（连续）或交叉熵（离散），VAE引入了KL散度<strong>正则</strong>项，即衡量encoder输出的分布z与先验分布（一般为标准正态分布）的差异，<strong>强制所有编码在潜在空间中靠近原点且具有一定的重叠。这保证了潜在空间的连续性和完整性。</strong></p>
+<h2 id="音频Transformer"><a href="#音频Transformer" class="headerlink" title="音频Transformer"></a>音频Transformer</h2><h3 id="模型输入格式"><a href="#模型输入格式" class="headerlink" title="模型输入格式"></a>模型输入格式</h3><ul>
+<li>文本输入：通常出现在文本到语音的任务中（TTS），与原始Transformer或任何其他NLP模型的工作方式相同：<strong>首先对文本进行标记化</strong>（tokenization），得到一系列文本标记。然后将此序列<strong>通过输入嵌入层</strong>，将标记转换为512维向量。然后将这些嵌入向量传递到Transformer编码器（一般为decoder）中。</li>
+<li>波形输入：<strong>Wav2Vec2</strong>和<strong>HuBERT</strong>一类的模型直接使用音频波形作为模型的输入。我们首先将原始波形<strong>标准化为零均值和单位方差的序列</strong>，这有助于标准化不同音量（振幅）的音频样本。对于这类模型，encoder前一般会用一个小型CNN进行下采样和提取局部特征，减少序列长度</li>
+<li>时频谱输入：老朋友了，通过时频域转化可以大幅缩减样本尺寸。该类模型通常也会使用一个小型CNN提取局部特征和修改尺寸</li>
+</ul>
+<h3 id="模型输出格式"><a href="#模型输出格式" class="headerlink" title="模型输出格式"></a>模型输出格式</h3><ul>
+<li>文本输出：和语言模型相同，将decoder输出的输出嵌入向量通过一个线性头和sofrmax转换为词汇表中文本id的概率（也就是<strong>最终输出维度=词汇表大小</strong>）</li>
+<li>直接波形输出：有些模型可以直接输出波形，但较少</li>
+<li>时频谱输出：对于该类模型，由于我们最终还是需要输出一个波形，因此通常有两种做法：<ul>
+<li>基于istft：如果我们输入模型的时频谱是stft得到的，也可以通过istft还原。但此时我们需要知道<strong>幅值和相位</strong>两部分的信息，而一般音频模型输入仅使用基于幅值信息的功率谱，因此需要一个额外的网络估计其相位信息（也有其他方法，跟模型输入有关）</li>
+<li>基于神经网络：直接再使用一个神经网络将decoder输出嵌入转换为波形（Vocoder声码器）</li>
+</ul>
+</li>
+</ul>
+<h2 id="两种结构"><a href="#两种结构" class="headerlink" title="两种结构"></a>两种结构</h2><h3 id="CTC结构"><a href="#CTC结构" class="headerlink" title="CTC结构"></a>CTC结构</h3><p>CTC结构（Connectionist Temporal Classification）是一种<strong>仅</strong>使用Transformer编码器（encoder）结构的<strong>语音识别</strong>（ASR）模型。使用该架构的模型包括Wav2Vec2、HuBERT、M-CTC-T等等。</p>
+<p>在CTC结构模型中，所使用的词汇表通常是小词汇表（字符、音素等）。该类模型通常将若干ms的样本切片输出为一个token，由于一个字母发音可能包含多个切片，<strong>模型便会输出多个重复字母</strong>，因为每个token必须对应一个结果。而CTC算法就是通过一个特殊标记（blank token），压缩模型输出的重复或空白内容</p>
+<p>对于空白标记，其是通过<strong>特殊的损失函数</strong>让模型学习何时该输出空白标记的，因此CTC模型使用的loss不是标准的交叉熵。<strong>除了词汇表中添加空白标记、仅使用encoder和使用特殊的训练策略之外</strong>，该类模型就没有什么特殊的点了。</p>
+<p>对于只考虑单字符的CTC模型，可能会输出听起来正确但拼写不正确的单词，因此可以使用<strong>额外的语言模型</strong>来提高音频的转录质量。这个语言模型实际上是作为了CTC输出的<strong>拼写检查器</strong>。</p>
+<h3 id="Seq2seq结构"><a href="#Seq2seq结构" class="headerlink" title="Seq2seq结构"></a>Seq2seq结构</h3><p>比CTC结构的模型能力更强，使用标准的transformer结构，与语言模型基本一致。因此其最终的输出和语言模型一样，都是subword，对于whisper，其使用的就是GPT2的分词器。在ASR任务中，其使用交叉熵作为损失函数。</p>
+<h1 id="🤗Transformers库基础🤗"><a href="#🤗Transformers库基础🤗" class="headerlink" title="🤗Transformers库基础🤗"></a>🤗Transformers库基础🤗</h1><h2 id="pipeline"><a href="#pipeline" class="headerlink" title="pipeline"></a>pipeline</h2><p>transformer库直接调用已确定具体功能的模型的函数</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> transformers <span class="keyword">import</span> pipeline</span><br><span class="line"></span><br><span class="line">classifier = pipeline(<span class="string">&quot;sentiment-analysis&quot;</span>)</span><br><span class="line">classifier(</span><br><span class="line">    [</span><br><span class="line">        <span class="string">&quot;I&#x27;ve been waiting for a HuggingFace course my whole life.&quot;</span>,</span><br><span class="line">        <span class="string">&quot;I hate this so much!&quot;</span>,</span><br><span class="line">    ]</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">&gt;&gt;&gt;[&#123;<span class="string">&#x27;label&#x27;</span>: <span class="string">&#x27;POSITIVE&#x27;</span>, <span class="string">&#x27;score&#x27;</span>: <span class="number">0.9598047137260437</span>&#125;,</span><br><span class="line"><span class="meta">&gt;&gt;&gt; </span>&#123;<span class="string">&#x27;label&#x27;</span>: <span class="string">&#x27;NEGATIVE&#x27;</span>, <span class="string">&#x27;score&#x27;</span>: <span class="number">0.9994558095932007</span>&#125;]</span><br></pre></td></tr></table></figure>
+<p>对于一个语言模型，其大致可以分为两个部分，即tokenizer和model</p>
+<h2 id="tokenizer"><a href="#tokenizer" class="headerlink" title="tokenizer"></a>tokenizer</h2><h3 id="原理"><a href="#原理" class="headerlink" title="原理"></a>原理</h3><p>tokenizer的作用就是将输入的文本转化为模型可处理的tensor（<strong>即编码encode</strong>），同时生成每句话所对应的一些额外信息，如token_type_ids和attention_mask等</p>
+<p>基本的tokenizer可以分为三类：</p>
+<ul>
+<li>word-based：直接以空格分隔单词，将每个单词（word）对应一个唯一ID。缺点即是需要大量的token库，以存储所有单词</li>
+<li>Character-based：直接拆为单个字符，将每个字符对应唯一ID。缺点是对于一个句子，模型需要处理大量token，并且每个字符本身没有太大意义（对于英文来说）</li>
+<li>subword：<strong>几乎所有大模型都在使用的分词策略</strong>，原则：常用词不应被分解为更小的子词，但罕见词应被分解为有意义的子词。例如，对于”tokenization”，则可以被分为”token”和”ization”，因为这两个subword出现更为频繁，并且这样分词也可以保留其意义</li>
+</ul>
+<p>每个模型都有自己的具体tokenizer以实现subword策略</p>
+<p>transformers例程：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> transformers <span class="keyword">import</span> AutoTokenizer, AutoModelForSequenceClassification</span><br><span class="line"></span><br><span class="line">checkpoint = <span class="string">&quot;distilbert-base-uncased-finetuned-sst-2-english&quot;</span></span><br><span class="line">tokenizer = AutoTokenizer.from_pretrained(checkpoint)</span><br><span class="line">model = AutoModelForSequenceClassification.from_pretrained(checkpoint)</span><br><span class="line">sequences = [<span class="string">&quot;I&#x27;ve been waiting for a HuggingFace course my whole life.&quot;</span>, <span class="string">&quot;So have I!&quot;</span>]</span><br><span class="line"></span><br><span class="line">tokens = tokenizer(sequences, padding=<span class="literal">True</span>, truncation=<span class="literal">True</span>, return_tensors=<span class="string">&quot;pt&quot;</span>)</span><br></pre></td></tr></table></figure>
+<p>token此时为一个字典，包括了编码和注意力掩码（指padding mask）</p>
+<h3 id="具体实现"><a href="#具体实现" class="headerlink" title="具体实现"></a>具体实现</h3><p>编码分为两步，即分词+转化为ID</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">#仅分词</span></span><br><span class="line">tokenizer = AutoTokenizer.from_pretrained(<span class="string">&quot;bert-base-cased&quot;</span>)</span><br><span class="line">sequence = <span class="string">&quot;Using a Transformer network is simple&quot;</span></span><br><span class="line">tokens = tokenizer.tokenize(sequence)</span><br><span class="line">&gt;&gt;&gt;[<span class="string">&#x27;Using&#x27;</span>, <span class="string">&#x27;a&#x27;</span>, <span class="string">&#x27;transform&#x27;</span>, <span class="string">&#x27;##er&#x27;</span>, <span class="string">&#x27;network&#x27;</span>, <span class="string">&#x27;is&#x27;</span>, <span class="string">&#x27;simple&#x27;</span>]</span><br><span class="line"></span><br><span class="line"><span class="comment">#将分词转为ID</span></span><br><span class="line">ids = tokenizer.convert_tokens_to_ids(tokens)</span><br><span class="line"><span class="built_in">print</span>(ids)</span><br><span class="line">&gt;&gt;&gt;[<span class="number">7993</span>, <span class="number">170</span>, <span class="number">11303</span>, <span class="number">1200</span>, <span class="number">2443</span>, <span class="number">1110</span>, <span class="number">3014</span>]</span><br><span class="line"></span><br><span class="line"><span class="comment">#解码</span></span><br><span class="line">decoded_string = tokenizer.decode([<span class="number">7993</span>, <span class="number">170</span>, <span class="number">11303</span>, <span class="number">1200</span>, <span class="number">2443</span>, <span class="number">1110</span>, <span class="number">3014</span>])</span><br><span class="line"><span class="built_in">print</span>(decoded_string)</span><br><span class="line">&gt;&gt;&gt;<span class="string">&#x27;Using a Transformer network is simple&#x27;</span></span><br></pre></td></tr></table></figure>
+<p>对于不同的模型，其还要求了其他的额外输入，因此其tokenizer也具有除编码外的其他功能：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 将句子序列填充到最长句子的长度</span></span><br><span class="line">model_inputs = tokenizer(sequences, padding=<span class="string">&quot;longest&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 将句子序列填充到模型的最大长度</span></span><br><span class="line"><span class="comment"># (512 for BERT or DistilBERT)</span></span><br><span class="line">model_inputs = tokenizer(sequences, padding=<span class="string">&quot;max_length&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 将句子序列填充到指定的最大长度</span></span><br><span class="line">model_inputs = tokenizer(sequences, padding=<span class="string">&quot;max_length&quot;</span>, max_length=<span class="number">8</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 将截断比模型最大长度长的句子序列</span></span><br><span class="line"><span class="comment"># (512 for BERT or DistilBERT)</span></span><br><span class="line">model_inputs = tokenizer(sequences, truncation=<span class="literal">True</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 将截断长于指定最大长度的句子序列</span></span><br><span class="line">model_inputs = tokenizer(sequences, max_length=<span class="number">8</span>, truncation=<span class="literal">True</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 返回 PyTorch tensors</span></span><br><span class="line">model_inputs = tokenizer(sequences, padding=<span class="literal">True</span>, return_tensors=<span class="string">&quot;pt&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 返回 TensorFlow tensors</span></span><br><span class="line">model_inputs = tokenizer(sequences, padding=<span class="literal">True</span>, return_tensors=<span class="string">&quot;tf&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 返回 NumPy arrays</span></span><br><span class="line">model_inputs = tokenizer(sequences, padding=<span class="literal">True</span>, return_tensors=<span class="string">&quot;np&quot;</span>)</span><br></pre></td></tr></table></figure>
+<h2 id="model"><a href="#model" class="headerlink" title="model"></a>model</h2><h3 id="创建模型"><a href="#创建模型" class="headerlink" title="创建模型"></a>创建模型</h3><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> transformers <span class="keyword">import</span> BertConfig, BertModel</span><br><span class="line"></span><br><span class="line">config = BertConfig()</span><br><span class="line">model = BertModel(config)</span><br></pre></td></tr></table></figure>
+<h3 id="加载预训练权重"><a href="#加载预训练权重" class="headerlink" title="加载预训练权重"></a>加载预训练权重</h3><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">model = BertModel.from_pretrained(<span class="string">&quot;bert-base-cased&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment">#或是直接通过AutoModel类</span></span><br><span class="line">checkpoint = <span class="string">&quot;bert-base-cased&quot;</span></span><br><span class="line">model = AutoModel.from_pretrained(checkpoint)</span><br></pre></td></tr></table></figure>
+<p>需要注意的是，此处的模型输入需参考各模型具体要求，一般为一个字典，例如：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">&#123;&#x27;input_ids&#x27;: tensor([[  101,  1045,  1005,  2310,  2042,  3403,  2005,  1037, 17662, 			12172,     2607,  2026,  2878,  2166,  1012,   102],</span><br><span class="line">        [  101,  2061,  2031,  1045,   999,   102,     0,     0,     0,     0,</span><br><span class="line">             0,     0,     0,     0,     0,     0]]), </span><br><span class="line"> &#x27;attention_mask&#x27;: tensor([[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],</span><br><span class="line">        [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]])&#125;</span><br></pre></td></tr></table></figure>
+<p>这些可以被模型对应的tokenizer直接生成，仅需：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">model(**tokens) </span><br><span class="line"><span class="string">&quot;&quot;&quot;</span></span><br><span class="line"><span class="string">python的字典解包机制，等同于model(</span></span><br><span class="line"><span class="string">    input_ids=tensor(...),</span></span><br><span class="line"><span class="string">    attention_mask=tensor(...)</span></span><br><span class="line"><span class="string">&quot;&quot;&quot;</span></span><br></pre></td></tr></table></figure>
+<h2 id="dataset"><a href="#dataset" class="headerlink" title="dataset"></a>dataset</h2><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> datasets <span class="keyword">import</span> load_dataset</span><br><span class="line"></span><br><span class="line">raw_datasets = load_dataset(<span class="string">&quot;glue&quot;</span>, <span class="string">&quot;mrpc&quot;</span>)</span><br><span class="line">raw_train_dataset = raw_datasets[<span class="string">&quot;train&quot;</span>]</span><br><span class="line">sentence1 = raw_train_dataset[<span class="string">&#x27;sentence1&#x27;</span>]</span><br><span class="line">sample = raw_train_dataset[<span class="number">0</span>]</span><br></pre></td></tr></table></figure>
+<h3 id="Datadict"><a href="#Datadict" class="headerlink" title="Datadict"></a>Datadict</h3><p>该函数会返回一个<u>DatasetDict</u>数据结构，这是一个类似字典的结构</p>
+<img src="/images/loading.png" data-original="/2025/11/21/LLM/1.png" class title="This is an image"> 
+<p>对其进行索引可以得到单个数据集结构<u>Dataset</u></p>
+<h3 id="Dataset"><a href="#Dataset" class="headerlink" title="Dataset"></a>Dataset</h3><p>对于Dataset结构，也就是<code>raw_train_dataset</code>，其存储方式是列式存储，对于本代码，其每一列为：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">&#x27;sentence1&#x27;, &#x27;sentence2&#x27;, &#x27;label&#x27;, &#x27;idx&#x27;</span><br></pre></td></tr></table></figure>
+<p>对这些键名进行索引即可返回单个<u>Column</u>结构</p>
+<p>也可以对其进行<strong>行索引</strong>，则会返回单个样本的每列信息（<strong>一个标准字典</strong>）：</p>
+<img src="/images/loading.png" data-original="/2025/11/21/LLM/2.png" class title="This is an image"> 
+<p>其中，对于本代码来说，label则是代表sentence1和sentence2<strong>是否</strong>同义</p>
+<h3 id="返回token的dataset"><a href="#返回token的dataset" class="headerlink" title="返回token的dataset"></a>返回token的dataset</h3><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">tokenize_function</span>(<span class="params">examples</span>):</span><br><span class="line">    <span class="keyword">return</span> tokenizer(</span><br><span class="line">        examples[<span class="string">&quot;sentence1&quot;</span>],</span><br><span class="line">        examples[<span class="string">&quot;sentence2&quot;</span>],</span><br><span class="line">        truncation=<span class="literal">True</span></span><br><span class="line">    )</span><br><span class="line">tokenized_datasets = raw_datasets.<span class="built_in">map</span>(tokenize_function, batched=<span class="literal">True</span>)</span><br></pre></td></tr></table></figure>
+<p>.map方法可以将每个文本经过tokenization后的结果添加到原本的Datadict中：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line">DatasetDict(&#123;</span><br><span class="line">    train: Dataset(&#123;</span><br><span class="line">        features: [&#x27;attention_mask&#x27;, &#x27;idx&#x27;, &#x27;input_ids&#x27;, &#x27;label&#x27;, &#x27;sentence1&#x27;, &#x27;sentence2&#x27;, &#x27;token_type_ids&#x27;],</span><br><span class="line">        num_rows: 3668</span><br><span class="line">    &#125;)</span><br><span class="line">    validation: Dataset(&#123;</span><br><span class="line">        features: [&#x27;attention_mask&#x27;, &#x27;idx&#x27;, &#x27;input_ids&#x27;, &#x27;label&#x27;, &#x27;sentence1&#x27;, &#x27;sentence2&#x27;, &#x27;token_type_ids&#x27;],</span><br><span class="line">        num_rows: 408</span><br><span class="line">    &#125;)</span><br><span class="line">    test: Dataset(&#123;</span><br><span class="line">        features: [&#x27;attention_mask&#x27;, &#x27;idx&#x27;, &#x27;input_ids&#x27;, &#x27;label&#x27;, &#x27;sentence1&#x27;, &#x27;sentence2&#x27;, &#x27;token_type_ids&#x27;],</span><br><span class="line">        num_rows: 1725</span><br><span class="line">    &#125;)</span><br><span class="line">&#125;)</span><br></pre></td></tr></table></figure>
+<p>当不需要其中的某些features时，可以：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">samples = tokenized_datasets[<span class="string">&quot;train&quot;</span>][:]</span><br><span class="line">samples = &#123;k: v <span class="keyword">for</span> k, v <span class="keyword">in</span> samples.items() <span class="keyword">if</span> k <span class="keyword">not</span> <span class="keyword">in</span> [<span class="string">&quot;idx&quot;</span>, <span class="string">&quot;sentence1&quot;</span>, <span class="string">&quot;sentence2&quot;</span>]&#125;</span><br></pre></td></tr></table></figure>
+<p>或者也可以调用Datasetdict的方法：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">tokenized_datasets = tokenized_datasets.remove_columns([<span class="string">&quot;sentence1&quot;</span>, <span class="string">&quot;sentence2&quot;</span>, <span class="string">&quot;idx&quot;</span>])</span><br></pre></td></tr></table></figure>
+<h3 id="动态填充"><a href="#动态填充" class="headerlink" title="动态填充"></a>动态填充</h3><p>在训练 LLM时，只需要对每个 batch 进行<strong>动态 padding</strong>（因为模型的输入必须是规则的），而不是对整个数据集进行统一 padding，因为这样会大量浪费计算资源。</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> transformers <span class="keyword">import</span> DataCollatorWithPadding</span><br><span class="line"></span><br><span class="line">data_collator = DataCollatorWithPadding(tokenizer=tokenizer)</span><br><span class="line">samples = tokenized_datasets[<span class="string">&quot;train&quot;</span>][:<span class="number">8</span>]</span><br><span class="line">samples = &#123;k: v <span class="keyword">for</span> k, v <span class="keyword">in</span> samples.items() <span class="keyword">if</span> k <span class="keyword">not</span> <span class="keyword">in</span> [<span class="string">&quot;idx&quot;</span>, <span class="string">&quot;sentence1&quot;</span>, <span class="string">&quot;sentence2&quot;</span>]&#125;</span><br><span class="line">batch = data_collator(samples)</span><br></pre></td></tr></table></figure>
+<p>其中batch则是n个样本（代码中为8）所对应的经过tokenizaiton后的samples，并且其中的id全部都被padding至8个样本中最长文本id的长度（batch.item()和samples的数据结构是相同的，都是一个标准字典，仅有id发生了padding）</p>
+<h1 id="模型微调"><a href="#模型微调" class="headerlink" title="模型微调"></a>模型微调</h1><h2 id="调用Trainer-API"><a href="#调用Trainer-API" class="headerlink" title="调用Trainer API"></a>调用Trainer API</h2><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> datasets <span class="keyword">import</span> load_dataset</span><br><span class="line"><span class="keyword">from</span> transformers <span class="keyword">import</span> AutoTokenizer, DataCollatorWithPadding, AutoModelForSequenceClassification</span><br><span class="line"><span class="keyword">from</span> transformers <span class="keyword">import</span> TrainingArguments, Trainer</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">raw_datasets = load_dataset(<span class="string">&quot;glue&quot;</span>, <span class="string">&quot;mrpc&quot;</span>)</span><br><span class="line">checkpoint = <span class="string">&quot;bert-base-uncased&quot;</span></span><br><span class="line">tokenizer = AutoTokenizer.from_pretrained(checkpoint)</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">tokenize_function</span>(<span class="params">example</span>):</span><br><span class="line">    <span class="keyword">return</span> tokenizer(example[<span class="string">&quot;sentence1&quot;</span>], example[<span class="string">&quot;sentence2&quot;</span>], truncation=<span class="literal">True</span>)</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">tokenized_datasets = raw_datasets.<span class="built_in">map</span>(tokenize_function, batched=<span class="literal">True</span>)</span><br><span class="line">data_collator = DataCollatorWithPadding(tokenizer=tokenizer)</span><br><span class="line">training_args = TrainingArguments(<span class="string">&quot;test-trainer&quot;</span>)</span><br><span class="line">model = AutoModelForSequenceClassification.from_pretrained(checkpoint, num_labels=<span class="number">2</span>)</span><br><span class="line"></span><br><span class="line">trainer = Trainer(</span><br><span class="line">    model,</span><br><span class="line">    training_args,</span><br><span class="line">    train_dataset=tokenized_datasets[<span class="string">&quot;train&quot;</span>],</span><br><span class="line">    eval_dataset=tokenized_datasets[<span class="string">&quot;validation&quot;</span>],</span><br><span class="line">    data_collator=data_collator,</span><br><span class="line">    tokenizer=tokenizer,</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">trainer.train()</span><br></pre></td></tr></table></figure>
+<p>在使用<code>AutoModelForSequenceClassification</code>实例化模型时，会收到一个警告，这是因为 BERT 没有在句子对分类方面进行过预训练，所以<strong>预训练模型的 head 已经被丢弃</strong>，而是<strong>添加了一个适合句子序列分类的新头部</strong>。这些警告表明一些权重没有使用（对应于被放弃的预训练头的权重），而有些权重被随机初始化（对应于新 head 的权重）。</p>
+<h3 id="评估"><a href="#评估" class="headerlink" title="评估"></a>评估</h3><p>对于模型的输出：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">predictions = trainer.predict(tokenized_datasets[<span class="string">&quot;validation&quot;</span>])</span><br></pre></td></tr></table></figure>
+<p>其会返回一个元组：<code>(predictions,label_ids,metrics)</code>；其中predictions为一个形状为(batchsize,cls_num)的二维张量，第二维度为每个样本的logits，其中的最大值则为预测结果；label_ids为样本真实标签，metrics为自定义评估指标，默认只返回loss</p>
+<p>因此我们可以定义一个评估函数：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">compute_metrics</span>(<span class="params">eval_preds</span>):</span><br><span class="line">    metric = evaluate.load(<span class="string">&quot;glue&quot;</span>, <span class="string">&quot;mrpc&quot;</span>)</span><br><span class="line">    logits, labels = eval_preds</span><br><span class="line">    predictions = np.argmax(logits, axis=-<span class="number">1</span>)</span><br><span class="line">    <span class="keyword">return</span> metric.compute(predictions=predictions, references=labels)</span><br><span class="line"></span><br><span class="line">trainer = Trainer(</span><br><span class="line">    model,</span><br><span class="line">    training_args,</span><br><span class="line">    train_dataset=tokenized_datasets[<span class="string">&quot;train&quot;</span>],</span><br><span class="line">    eval_dataset=tokenized_datasets[<span class="string">&quot;validation&quot;</span>],</span><br><span class="line">    data_collator=data_collator,</span><br><span class="line">    tokenizer=tokenizer,</span><br><span class="line">    compute_metrics=compute_metrics,</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
+<p>其中.compute方法会返回准确率与f1分数</p>
+<h2 id="不使用Trainer"><a href="#不使用Trainer" class="headerlink" title="不使用Trainer"></a>不使用Trainer</h2><h3 id="使用torch的Dataloader加载数据集"><a href="#使用torch的Dataloader加载数据集" class="headerlink" title="使用torch的Dataloader加载数据集"></a>使用torch的Dataloader加载数据集</h3><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br></pre></td><td class="code"><pre><span class="line">tokenized_datasets = raw_datasets.<span class="built_in">map</span>(tokenize_function, batched=<span class="literal">True</span>)</span><br><span class="line">data_collator = DataCollatorWithPadding(tokenizer=tokenizer)</span><br><span class="line"></span><br><span class="line"><span class="comment">#删去不需要列，将label改名为labels（模型默认输入格式）</span></span><br><span class="line">tokenized_datasets = tokenized_datasets.remove_columns([<span class="string">&quot;sentence1&quot;</span>, <span class="string">&quot;sentence2&quot;</span>, <span class="string">&quot;idx&quot;</span>])</span><br><span class="line">tokenized_datasets = tokenized_datasets.rename_column(<span class="string">&quot;label&quot;</span>, <span class="string">&quot;labels&quot;</span>)</span><br><span class="line">tokenized_datasets.set_format(<span class="string">&quot;torch&quot;</span>)</span><br><span class="line"><span class="comment">#&gt;&gt;&gt;[&quot;attention_mask&quot;, &quot;input_ids&quot;, &quot;labels&quot;, &quot;token_type_ids&quot;]</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">from</span> torch.utils.data <span class="keyword">import</span> DataLoader</span><br><span class="line"><span class="comment">#Dataloader兼容transformers的DataCollatorWithPadding</span></span><br><span class="line">train_dataloader = DataLoader(</span><br><span class="line">    tokenized_datasets[<span class="string">&quot;train&quot;</span>], shuffle=<span class="literal">True</span>, batch_size=<span class="number">8</span>, collate_fn=data_collator</span><br><span class="line">)</span><br><span class="line">eval_dataloader = DataLoader(</span><br><span class="line">    tokenized_datasets[<span class="string">&quot;validation&quot;</span>], batch_size=<span class="number">8</span>, collate_fn=data_collator</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
+<p>此时dataloader返回的每个batch为：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">&#123;&#x27;attention_mask&#x27;: torch.Size([8, 65]),</span><br><span class="line"> &#x27;input_ids&#x27;: torch.Size([8, 65]),</span><br><span class="line"> &#x27;labels&#x27;: torch.Size([8]),</span><br><span class="line"> &#x27;token_type_ids&#x27;: torch.Size([8, 65])&#125;</span><br></pre></td></tr></table></figure>
+<p>该batch可以直接输入到AutoModelForSequenceClassification实例化的模型中：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> transformers <span class="keyword">import</span> get_scheduler</span><br><span class="line"><span class="keyword">import</span> torch</span><br><span class="line"></span><br><span class="line">optimizer = AdamW(model.parameters(), lr=<span class="number">5e-5</span>)</span><br><span class="line">num_epochs = <span class="number">3</span></span><br><span class="line">num_training_steps = num_epochs * <span class="built_in">len</span>(train_dataloader)</span><br><span class="line">lr_scheduler = get_scheduler(	<span class="comment">#学习率线性衰减</span></span><br><span class="line">    <span class="string">&quot;linear&quot;</span>,</span><br><span class="line">    optimizer=optimizer,</span><br><span class="line">    num_warmup_steps=<span class="number">0</span>,</span><br><span class="line">    num_training_steps=num_training_steps,</span><br><span class="line">)</span><br><span class="line">model.to(device)</span><br><span class="line"></span><br><span class="line"><span class="keyword">for</span> epoch <span class="keyword">in</span> <span class="built_in">range</span>(num_epoch):</span><br><span class="line">    model.train()</span><br><span class="line">    <span class="keyword">for</span> batch <span class="keyword">in</span> train_dataloader:</span><br><span class="line">        batch = &#123;k: v.to(device) <span class="keyword">for</span> k, v <span class="keyword">in</span> batch.items()&#125;</span><br><span class="line">        outputs = model(**batch)</span><br><span class="line">        loss = outputs.loss</span><br><span class="line">        loss.backward()</span><br><span class="line"></span><br><span class="line">        optimizer.step()</span><br><span class="line">        lr_scheduler.step()</span><br><span class="line">        optimizer.zero_grad()</span><br><span class="line">    </span><br><span class="line">    model.<span class="built_in">eval</span>()</span><br><span class="line">	<span class="keyword">for</span> batch <span class="keyword">in</span> eval_loader:</span><br><span class="line">        batch = &#123;k: v.to(device) <span class="keyword">for</span> k, v <span class="keyword">in</span> batch.items()&#125;</span><br><span class="line">    	<span class="keyword">with</span> torch.no_grad():</span><br><span class="line">        	outputs = model(**batch)</span><br><span class="line">        logits = outputs.logits</span><br><span class="line">        ...</span><br></pre></td></tr></table></figure>
+
+      
+    </div>
+
+    
+    
+    
+      <footer class="post-footer">
+        <div class="post-eof"></div>
+      </footer>
+  </article>
+  
+  
+  
+
+      
+  
+  
+  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2025/11/17/control-algorithm/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/zoe.gif">
+      <meta itemprop="name" content="dhk">
+      <meta itemprop="description" content="记录一些学习日常">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="小董的BLOG">
+    </span>
+      <header class="post-header">
+        <h2 class="post-title" itemprop="name headline">
+          
+            <a href="/2025/11/17/control-algorithm/" class="post-title-link" itemprop="url">经典控制算法</a>
+        </h2>
+
+        <div class="post-meta">
+		  
+		  
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-calendar"></i>
+              </span>
+              <span class="post-meta-item-text">发表于</span>
+
+              <time title="创建时间：2025-11-17 10:16:11" itemprop="dateCreated datePublished" datetime="2025-11-17T10:16:11+08:00">2025-11-17</time>
+            </span>
+              <span class="post-meta-item">
+                <span class="post-meta-item-icon">
+                  <i class="far fa-calendar-check"></i>
+                </span>
+                <span class="post-meta-item-text">更新于</span>
+                <time title="修改时间：2026-04-12 13:44:57" itemprop="dateModified" datetime="2026-04-12T13:44:57+08:00">2026-04-12</time>
+              </span>
+
+          
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+      
+          <h1 id="PID"><a href="#PID" class="headerlink" title="PID"></a>PID</h1><h2 id="原理"><a href="#原理" class="headerlink" title="原理"></a>原理</h2><p>PID控制算法是一种线性控制器，它根据给定值（目标值）和实际输出值之间的偏差，利用比例（Proportional）、积分（Integral）、微分（Derivative）三种控制方式的组合来调整控制量，从而实现对被控对象的精确控制。</p>
+<h3 id="比例控制"><a href="#比例控制" class="headerlink" title="比例控制"></a>比例控制</h3><p>根据偏差的大小，<strong>线性</strong>调整控制量。偏差越大，控制作用越强。</p>
+<ul>
+<li>优点：<strong>响应速度快</strong>，能快速对偏差做出反应。</li>
+<li>缺点：比例项较大时，会出现<strong>震荡</strong>，较小时会出现<strong>静态误差</strong></li>
+</ul>
+<h3 id="积分控制"><a href="#积分控制" class="headerlink" title="积分控制"></a>积分控制</h3><p>根据偏差的积分来调整控制量。它会<strong>累积过去的偏差</strong>，随着时间的推移，即使偏差很小，积分项也会不断积累，从而推动系统消除偏差</p>
+<ul>
+<li>优点：能够<strong>消除稳态误差（静差）</strong>，保证系统的精度。</li>
+<li>缺点：积分作用较强时，<strong>容易导致系统超调</strong>，甚至使系统不稳定。</li>
+</ul>
+<img src="/images/loading.png" data-original="/2025/11/17/control-algorithm/1.png" class title="This is an image"> 
+<h3 id="微分控制"><a href="#微分控制" class="headerlink" title="微分控制"></a>微分控制</h3><p>是根据偏差的<strong>变化率</strong>来调整控制量。它能够<u>预测偏差的变化趋势</u>，提前做出调整。</p>
+<ul>
+<li><strong>优点</strong>：可以抑制偏差的变化，<strong>减少系统的超调</strong>，提高系统的稳定性。</li>
+<li><strong>缺点</strong>：对噪声比较敏感。如果测量的偏差信号中存在噪声，微分项<strong>会放大噪声</strong>的影响，导致控制量出现不必要的波动。微分项较大时也会出现震荡</li>
+</ul>
+<h2 id="常见组合"><a href="#常见组合" class="headerlink" title="常见组合"></a>常见组合</h2><h3 id="PI控制"><a href="#PI控制" class="headerlink" title="PI控制"></a>PI控制</h3><ul>
+<li><p>优点：将比列调节的快速反应与积分调节消除静差的特点结合；</p>
+</li>
+<li><p>缺点：不对未来控制误差进行预测，限制了控制性能。</p>
+</li>
+</ul>
+<p>适用于控制通道滞后较小、<strong>负荷变化不大</strong>、 工艺参数<strong>不允许有静差</strong>的系统。</p>
+<h3 id="PD控制"><a href="#PD控制" class="headerlink" title="PD控制"></a>PD控制</h3><ul>
+<li>优点：对惯性较大对象，可改善控制质量，减小偏差，缩短控制时间。有利于<strong>提高系统响应速度，抑制动态偏差</strong></li>
+<li>缺点：<strong>抗干扰能力差</strong>，一般只能应用于被调参数 变化平稳的生产过程；微分作用太强时，容易造成系统<strong>振荡</strong>。</li>
+</ul>
+<h2 id="位置式与增量式"><a href="#位置式与增量式" class="headerlink" title="位置式与增量式"></a>位置式与增量式</h2><p>位置式输出：</p>
+<script type="math/tex; mode=display">
+u(t) = K_p e(t) + K_i \int_{0}^{t} e(\tau) \,d\tau + K_d \frac{de(t)}{dt}</script><p>增量式输出：</p>
+<script type="math/tex; mode=display">
+\Delta u(k) = K_p [e(k) - e(k-1)] + K_i  e(k) + K_d ({e(k) - 2e(k-1) + e(k-2)})</script><script type="math/tex; mode=display">
+u(k) = u(k-1) + \Delta u(k)</script><p>位置式PID控制的输出与整个过去的状态有关，用到了误差的累加值;而增量式PID的输出只与当前拍和前两拍的误差有关，因此<strong>位置式PID控制的累积误差相对更大</strong>;</p>
+<p>由于输出为增量形式，可以减小控制器对控制量的冲击，使得系统更加平稳。</p>
+<h2 id="抗积分饱和"><a href="#抗积分饱和" class="headerlink" title="抗积分饱和"></a>抗积分饱和</h2><p>PID控制器的输出由于积分作用的不断累加而扩大，从而导致控制器输出不断增大超出正常范围进入饱和区。为了防止这种情况，需要在某些情况下限制积分的增长：</p>
+<ul>
+<li>积分分离：设置一个误差阈值，只有当误差较小（系统输出接近期望）时，才加入积分控制，平时则使用PD控制</li>
+<li>积分限幅：设置一个输出阈值范围，计算U(k)的时候，先判断上一时刻的控制量U(k-1)是否已经超出了限制范围。若U(k-1)&gt;Umax，则只累加负偏差；若U(k-1)&lt;Umin，则只累加正偏差。</li>
+</ul>
+<h2 id="串级PID"><a href="#串级PID" class="headerlink" title="串级PID"></a>串级PID</h2><p>以电机控制为例，在很多时候，我们的期望是位置（电机转角），但我们最终对电机的控制量都是电流（力矩，或者说是加速度），因此在使用单位置PID时，该控制是间接的，也就是说在该情况下，<strong>速度和加速度的变化都是未知的，也就是不平滑的</strong>；最终会表现为电机经过了目标位置，然后出现持续震荡，因为仅仅使用位置pid是难以让速度和加速度都达到期望的）</p>
+<p>因此，我们引入串级PID：（由外到内）</p>
+<ul>
+<li>位置环：根据上层规划算法给出的期望位置进行PID，输出期望速度</li>
+<li>速度环：根据位置环得到的期望速度进行PID，输出期望转矩/加速度/电流</li>
+<li>电流环：根据速度环输出进行PID，最终控制电机转矩</li>
+</ul>
+<p>需要注意的是，位置-速度-电流这个控制顺序<strong>是我们主动给定</strong>的，给定的理由是这三者两两间存在着较为简单的映射关系，即微积分关系，对于加速度啊转矩啊电流啊，根据牛二、欧拉和电机参数都可以得到明确的对应关系，因此在最内环的控制中，我们可以将他们看作同一控制量，一般用电流的原因可能只是实际电流值要更好测量一点？</p>
+<h3 id="在机器人中"><a href="#在机器人中" class="headerlink" title="在机器人中"></a>在机器人中</h3><p>由于我们已经可以通过一些轨迹规划算法（模型）平滑地得到关节电机的期望角度、角速度、角加速度，再结合动力学模型便可得到期望力矩，因此在机器人控制中，上述的<strong>前馈控制</strong>已经完成了绝大部分的控制工作，在理想条件下，前馈足矣</p>
+<p>但如果机器人在运行过程中受到了干扰呢，前馈控制给定了力矩是在最开始确定的，无法应对额外干扰，因此需要反馈控制来减弱干扰，提高系统稳定性：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br></pre></td><td class="code"><pre><span class="line">joint_states = p.getJointStates(robotId,controllable_joints)</span><br><span class="line">q_actual = np.array([state[<span class="number">0</span>] <span class="keyword">for</span> state <span class="keyword">in</span> joint_states])</span><br><span class="line">qd_actual = np.array([state[<span class="number">1</span>] <span class="keyword">for</span> state <span class="keyword">in</span> joint_states])</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">q_e = q[n] - q_actual</span><br><span class="line">qd_e = qd[n] - qd_actual</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">aq = qdd[n] + <span class="number">400</span> * q_e + <span class="number">40</span> * qd_e</span><br><span class="line"></span><br><span class="line">tau = p.calculateInverseDynamics(robotId,<span class="built_in">list</span>(q_actual),<span class="built_in">list</span>(qd_actual),<span class="built_in">list</span>(aq))</span><br><span class="line">p.setJointMotorControlArray(robotId,controllable_joints,p.TORQUE_CONTROL,</span><br><span class="line">                            forces = tau,</span><br><span class="line">                            )</span><br></pre></td></tr></table></figure>
+<p>这里仅对位置环和速度环进行了比例控制，因为在实际中在外环部分添加积分(I)后，导致响应变慢，添加微分(D)容易引入噪声；而由于我们已经有期望位置、速度，因此也不需要像传统串级pid一样进行串联位置环与速度环，而是将两环同时作用于力矩控制</p>
+<h2 id="PID参数调节经验"><a href="#PID参数调节经验" class="headerlink" title="PID参数调节经验"></a>PID参数调节经验</h2><ul>
+<li>KP：先设Ki=Kd=0，调Kp至系统出现轻微振荡；取此时Kp值的50%作为初始值</li>
+<li>KI：逐步增加Ki至静差在3~5个控制周期内消除</li>
+<li>KD：从Kp值的10%~20%开始调整</li>
+</ul>
+<h1 id="LQR"><a href="#LQR" class="headerlink" title="LQR"></a>LQR</h1><p><strong>线性二次型调节器（Linear Quadratic Regulator）</strong>，其中，线性指线性系统，二次型指目标函数</p>
+<h2 id="系统模型构建"><a href="#系统模型构建" class="headerlink" title="系统模型构建"></a>系统模型构建</h2><img src="/images/loading.png" data-original="/2025/11/17/control-algorithm/2.png" class title="This is an image"> 
+<p>首先，LQR作用于线性系统（对于非线性系统，需要先线性化），对于上图系统，其系统模型为</p>
+<script type="math/tex; mode=display">
+\dot x = Ax + Bu</script><p>其中，x为当前状态的集合，对于倒立摆，其可以为{位置，速度，角度，角速度}；u为我们的控制输入，A和B为系统决定的参数，系统模型<strong>建立了x（当前状态） 和 x_dot（状态随时间的变化趋势） 之间的关系</strong>。</p>
+<p>现在我们要设计一个状态反馈u=-Kx，带入系统方程中则有：</p>
+<script type="math/tex; mode=display">
+\dot x = (A-BK)x</script><p>由于A和B在LQR设计阶段是已知矩阵，因此我们只需得到一个合适的增益矩阵K，即可实现期望控制</p>
+<h2 id="LQR控制目标"><a href="#LQR控制目标" class="headerlink" title="LQR控制目标"></a>LQR控制目标</h2><p>相比于PID的尽可能减小误差，LQR定义了一种代价函数，通过让该能量函数最小以实现最优控制：</p>
+<img src="/images/loading.png" data-original="/2025/11/17/control-algorithm/3.png" class title="This is an image"> 
+<p>其中，Q（状态权重矩阵）和R（控制输入权重矩阵）即是我们的期望闭环性能（也就是要调的参数），即当控制目标确定时，我们想要用最小的控制代价u得到最优的控制。通常，Q越大，系统相应越快；R越大，控制力惩罚越大（即力作用越平稳温柔）</p>
+<p>现在，我们已经确定了A，B，Q，R，如何根据“代价函数最小”这个目标得到K呢？</p>
+<p><a target="_blank" rel="noopener" href="https://blog.csdn.net/qq_36133747/article/details/123413115">线性二次型调节器(LQR)原理详解-CSDN博客</a></p>
+<p>在假设系统稳定的情况下，我们可以通过一个riccati里卡提方程由“J最小”这个条件得到一个满足条件的辅助矩阵P，再由P得到K，对于求解里卡提方程，matlab，scipy都提供了对应函数</p>
+<h3 id="Q和R的选择"><a href="#Q和R的选择" class="headerlink" title="Q和R的选择"></a>Q和R的选择</h3><p>Q：半正定矩阵，通常选用对角矩阵，对角线元素表示各状态的权重（因此形状应为nxn，n为状态数量），因此需根据各状态的重要性分配权重；重点关注的状态应分配较大权重；<strong>如果系统响应较慢也可增加Q</strong></p>
+<p>R：正定矩阵，通常选用对角矩阵，对角线元素表示各控制输入的权重（因此形状应为mxm，m为控制量）；初始应选择较小值；如果<strong>控制输入幅度较大则增加R</strong>，如果<strong>系统响应较慢则减小R</strong></p>
+<h2 id="倒立摆中的LQR"><a href="#倒立摆中的LQR" class="headerlink" title="倒立摆中的LQR"></a>倒立摆中的LQR</h2><h3 id="建立动力学方程"><a href="#建立动力学方程" class="headerlink" title="建立动力学方程"></a>建立动力学方程</h3><p>对于每个广义坐标q_i，拉格朗日方程为：</p>
+<script type="math/tex; mode=display">
+\frac d {dt}(\frac{\part L}{\part \dot{q_i}})-\frac {\part L}{\part q_i} = Q_i</script><p>其中，Q_i是广义坐标q_i对应广义力。在倒立摆中，q={x,θ}，则Q={F,0}（因为没有非保守力直接对摆杆做功）</p>
+<p>则分别将q_i替换为x和θ后则可得到倒立摆的动力学模型（方程组）：</p>
+<script type="math/tex; mode=display">
+(M + m)\ddot{x} + m l \ddot{\theta} \cos\theta - m l \dot{\theta}^2 \sin\theta = F</script><script type="math/tex; mode=display">
+(m l^2 + I) \ddot{\theta}+m l \ddot{x} \cos\theta - m g l \sin\theta = 0</script><h3 id="线性化"><a href="#线性化" class="headerlink" title="线性化"></a>线性化</h3><p>由于现在的动力学方程是非线性的，因此我们需要先将其线性化。而在倒立摆中，平衡点即为θ=0(cosθ=0,sinθ=θ)，则线性化后有：</p>
+<script type="math/tex; mode=display">
+(M + m)\ddot{x} + m l \ddot{\theta}  = F</script><script type="math/tex; mode=display">
+(m l^2 + I) \ddot{\theta}+m l \ddot{x} - m g l \theta = 0</script><p>将其转换为线性系统标准模型：</p>
+<script type="math/tex; mode=display">
+\dot x = Ax + Bu</script><p>则有：</p>
+<script type="math/tex; mode=display">
+\begin{bmatrix}\dot x \\ \ddot x \\\dot{\theta} \\ \ddot{\theta}\end{bmatrix}
+=A
+\begin{bmatrix} x \\ \dot x \\\theta \\ \dot{\theta}\end{bmatrix}+BF</script><p>其中：</p>
+<img src="/images/loading.png" data-original="/2025/11/17/control-algorithm/4.png" class title="This is an image"> 
+<p>得到A，B后，我们令Q=diag(1,1,1,1)，R=1（随便给的），即可通过riccati方程得到一个1x4矩阵K，最终得到我们的控制输入：</p>
+<script type="math/tex; mode=display">
+u = -Kx</script><p>u即为当前状态下<strong><u>保持平衡</u></strong>应施加的力F（使系统<strong>稳定</strong>在期望状态）</p>
+
+      
+    </div>
+
+    
+    
+    
+      <footer class="post-footer">
+        <div class="post-eof"></div>
+      </footer>
+  </article>
+  
+  
+  
+
+      
+  
+  
+  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
     <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2025/11/12/pybullet-practice/">
 
     <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
@@ -301,307 +654,9 @@
   
   
 
-      
-  
-  
-  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
-    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2025/11/11/pybullet/">
-
-    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
-      <meta itemprop="image" content="/images/zoe.gif">
-      <meta itemprop="name" content="dhk">
-      <meta itemprop="description" content="记录一些学习日常">
-    </span>
-
-    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
-      <meta itemprop="name" content="小董的BLOG">
-    </span>
-      <header class="post-header">
-        <h2 class="post-title" itemprop="name headline">
-          
-            <a href="/2025/11/11/pybullet/" class="post-title-link" itemprop="url">pybullet基础</a>
-        </h2>
-
-        <div class="post-meta">
-		  
-		  
-            <span class="post-meta-item">
-              <span class="post-meta-item-icon">
-                <i class="far fa-calendar"></i>
-              </span>
-              <span class="post-meta-item-text">发表于</span>
-
-              <time title="创建时间：2025-11-11 10:19:08" itemprop="dateCreated datePublished" datetime="2025-11-11T10:19:08+08:00">2025-11-11</time>
-            </span>
-              <span class="post-meta-item">
-                <span class="post-meta-item-icon">
-                  <i class="far fa-calendar-check"></i>
-                </span>
-                <span class="post-meta-item-text">更新于</span>
-                <time title="修改时间：2025-11-14 09:32:22" itemprop="dateModified" datetime="2025-11-14T09:32:22+08:00">2025-11-14</time>
-              </span>
-
-          
-
-        </div>
-      </header>
-
-    
-    
-    
-    <div class="post-body" itemprop="articleBody">
-
-      
-          <p>来源：<a target="_blank" rel="noopener" href="https://zhuanlan.zhihu.com/p/347177629">(PyBullet笔记（二）从hello world开始的杂谈（引擎连接，URDF模型加载，查看信息） - 知乎</a>，开源好人一生平安！</p>
-<h1 id="连接引擎"><a href="#连接引擎" class="headerlink" title="连接引擎"></a>连接引擎</h1><p>使用pybullet的第一件事就是连接物理引擎，整个pybullet的结构可以理解为客户端和服务端，客户端发送指令，服务端来执行。为了<u>让我们在客户端编写的脚本能够被解释</u>，并在物理引擎运行整个环境，需要使用pybullet的connect方法。</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> pybullet <span class="keyword">as</span> p</span><br><span class="line"><span class="keyword">import</span> time</span><br><span class="line"><span class="keyword">import</span> pybullet_data</span><br><span class="line"></span><br><span class="line"><span class="comment"># 连接物理引擎</span></span><br><span class="line">physicsCilent = p.connect(p.GUI)</span><br></pre></td></tr></table></figure>
-<p>connect函数接受一个参数，代表用户选择连接的物理引擎服务器（<strong>physics server</strong>），可选的有<code>pybullet.GUI</code>和<code>pybullet.DIRECT</code> ，返回一个数字代表服务器的ID。这两个物理引擎执行的内容，返回的结果等方面完全一致，唯一区别是，<u>GUI可以实时渲染场景到gui上，而DIRECT则不会且不允许用户调用内置的渲染器</u>，（即不进行画面渲染等可视化，在RL训练时，这些不必要操作会使训练变慢）也不允许用户调用外部的openGL，VR之类的硬件特征。</p>
-<h2 id="关闭服务器（引擎）"><a href="#关闭服务器（引擎）" class="headerlink" title="关闭服务器（引擎）"></a>关闭服务器（引擎）</h2><p>与gym操作相同，存在一个断开与服务器连接的函数：<code>p.disconnect()</code></p>
-<h1 id="调试配置"><a href="#调试配置" class="headerlink" title="调试配置"></a>调试配置</h1><h2 id="ui界面配置"><a href="#ui界面配置" class="headerlink" title="ui界面配置"></a>ui界面配置</h2><p>在使用GUI引擎时，可以通过一些操作对渲染ui界面进行配置（如不显示界面的控件、禁用cpu核显渲染等）这些操作通常都通过<code>p.configureDebugVisualizer(..., 0 or 1)</code>实现，例如：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">p.configureDebugVisualizer(p.COV_ENABLE_GUI, <span class="number">0</span>)</span><br><span class="line">p.configureDebugVisualizer(p.COV_ENABLE_TINY_RENDERER, <span class="number">0</span>)</span><br></pre></td></tr></table></figure>
-<h3 id="绘制辅助线"><a href="#绘制辅助线" class="headerlink" title="绘制辅助线"></a>绘制辅助线</h3><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">froms = [[<span class="number">1</span>, <span class="number">1</span>, <span class="number">0</span>], [-<span class="number">1</span>, <span class="number">1</span>, <span class="number">0</span>], [-<span class="number">1</span>, <span class="number">1</span>, <span class="number">3</span>], [<span class="number">1</span>, <span class="number">1</span>, <span class="number">3</span>]]</span><br><span class="line">tos = [[-<span class="number">1</span>, <span class="number">1</span>, <span class="number">0</span>], [-<span class="number">1</span>, <span class="number">1</span>, <span class="number">3</span>], [<span class="number">1</span>, <span class="number">1</span>, <span class="number">3</span>], [<span class="number">1</span>, <span class="number">1</span>, <span class="number">0</span>]]</span><br><span class="line"><span class="keyword">for</span> f, t <span class="keyword">in</span> <span class="built_in">zip</span>(froms, tos):</span><br><span class="line">    p.addUserDebugLine(</span><br><span class="line">        lineFromXYZ=f,</span><br><span class="line">        lineToXYZ=t,</span><br><span class="line">        lineColorRGB=[<span class="number">0</span>, <span class="number">1</span>, <span class="number">0</span>],</span><br><span class="line">        lineWidth=<span class="number">2</span></span><br><span class="line">    )</span><br></pre></td></tr></table></figure>
-<h3 id="添加文字"><a href="#添加文字" class="headerlink" title="添加文字"></a>添加文字</h3><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">p.addUserDebugText(</span><br><span class="line">    text=&quot;Destination&quot;,</span><br><span class="line">    textPosition=[0, 1, 3],</span><br><span class="line">    textColorRGB=[0, 1, 0],</span><br><span class="line">    textSize=1.2,</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
-<h3 id="添加控件"><a href="#添加控件" class="headerlink" title="添加控件"></a>添加控件</h3><p>此处为在debug界面添加机器人某关节的运动控制，<code>p.addUserDebugParameter</code>会返回控件id，用<code>p.readUserDebugParameter</code>即可读取该id对应具体值</p>
-<p>注：当rangeMin&gt;rangeMax时，控件会从默认滑块变为按钮，按按钮的次数会放反映为<strong>累加值</strong></p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br></pre></td><td class="code"><pre><span class="line">v_id = p.addUserDebugParameter(</span><br><span class="line">    paramName=<span class="string">&quot;V&quot;</span>,</span><br><span class="line">    rangeMin=-<span class="number">50</span>,</span><br><span class="line">    rangeMax=<span class="number">50</span>,</span><br><span class="line">    startValue=<span class="number">0</span></span><br><span class="line">)</span><br><span class="line">f_id = p.addUserDebugParameter(</span><br><span class="line">    paramName=<span class="string">&quot;F&quot;</span>,</span><br><span class="line">    rangeMin=-<span class="number">10</span>,</span><br><span class="line">    rangeMax=<span class="number">10</span>,</span><br><span class="line">    startValue=<span class="number">0</span></span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">p.setJointMotorControl2(    bodyUniqueId=robot_id,</span><br><span class="line">                            jointIndices=joint_id,</span><br><span class="line">                            controlMode=p.VELOCITY_CONTROL,</span><br><span class="line">                            targetVelocities=p.readUserDebugParameter(v_id),</span><br><span class="line">                            forces=p.readUserDebugParameter(f_id))</span><br><span class="line"></span><br></pre></td></tr></table></figure>
-<h3 id="添加合成摄像机视角"><a href="#添加合成摄像机视角" class="headerlink" title="添加合成摄像机视角"></a>添加合成摄像机视角</h3><p>使用<code>p.getCameraImage</code>获取ui界面左侧三个窗口的视角，不具体展开了，用到了再说</p>
-<h3 id="移除debug配置"><a href="#移除debug配置" class="headerlink" title="移除debug配置"></a>移除debug配置</h3><ul>
-<li>removeAllUserParameters：移除所有的滑块和按钮类控件。</li>
-<li>removeUserDebugItem：接受一个代表<strong>debug text</strong>或<strong>debug line</strong>的ID，并移除该ID的debug text或者debug line</li>
-<li>removeAllUserDebugItems：移除所有的debug text和debug line</li>
-</ul>
-<h2 id="获取键盘、鼠标事件"><a href="#获取键盘、鼠标事件" class="headerlink" title="获取键盘、鼠标事件"></a>获取键盘、鼠标事件</h2><ul>
-<li><p>getKeyboardEvents：默认无输入即可，能够返回一个<strong>字典</strong>，字典中为当前时刻被按下去的按键的ID（key）以及它的状态（value）。其中，一般的按键的ID（key）就是它的小写字母Unicode码，而value则固定为三种状态：KEY_IS_DOWN, KEY_WAS_TRIGGERED 和 KEY_WAS_RELEASED。KEY_WAS_TRIGGERED 会在该按键刚刚被按下去后触发，并将按钮状态设为KEY_IS_DOWN；只要按键被一直按着，那么KEY_IS_DOWN就会一直触发；按钮松开，KEY_WAS_RELEASED会被触发。</p>
-<p>当无键盘事件时，该函数返回空字典（也就是说当有按键触发时，返回一个<code>“按键”:p.KEY_WAS_TRIGGERED</code></p>
-<p>对于特殊按键的key，如下：</p>
-</li>
-<li><p>getMouseEvents：获取鼠标事件，包括移动和点击，具体用到了再展开</p>
-</li>
-</ul>
-<div class="table-container">
-<table>
-<thead>
-<tr>
-<th>说明</th>
-<th>按键ID常量</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>F1到F12</td>
-<td>B3G_F1 … B3G_F12</td>
-</tr>
-<tr>
-<td>上下左右方向键</td>
-<td>B3G_LEFT_ARROW, B3G_RIGHT_ARROW, B3G_UP_ARROW, B3G_DOWN_ARROW</td>
-</tr>
-<tr>
-<td>同一页向上/下，页尾，起始页</td>
-<td>B3G_PAGE_UP, B3G_PAGE_DOWN, B3G_PAGE_END, B3G_HOME</td>
-</tr>
-<tr>
-<td>删除，插入，Alt，Shift，Ctrl，Enter，Backspace，空格</td>
-<td>B3G_DELETE, B3G_INSERT, B3G_ALT, B3G_SHIFT, B3G_CONTROL, B3G_RETURN, B3G_BACKSPACE, B3G_SPACE</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h1 id="加载模型"><a href="#加载模型" class="headerlink" title="加载模型"></a>加载模型</h1><h2 id="直接加载urdf模型"><a href="#直接加载urdf模型" class="headerlink" title="直接加载urdf模型"></a>直接加载urdf模型</h2><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 设置环境重力加速度</span></span><br><span class="line">p.setGravity(<span class="number">0</span>, <span class="number">0</span>, -<span class="number">10</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 加载URDF模型，此处是加载蓝白相间的陆地</span></span><br><span class="line">planeId = p.loadURDF(<span class="string">&quot;plane.urdf&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 加载机器人，并设置加载的机器人的位姿</span></span><br><span class="line">startPos = [<span class="number">0</span>, <span class="number">0</span>, <span class="number">1</span>]</span><br><span class="line">startOrientation = p.getQuaternionFromEuler([<span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>])</span><br><span class="line">boxId = p.loadURDF(<span class="string">&quot;r2d2.urdf&quot;</span>, startPos, startOrientation)</span><br></pre></td></tr></table></figure>
-<p>pybullet提供了非常方便的函数loadURDF来加载外部的urdf文件，返回值是<strong>创建的模型对象的ID</strong>（每个加载的模型在服务器中都使用唯一的ID），接受的参数有8个，只有第一个是必填参数（urdf文件绝对路径），第二个参数为机器人起始位置，第三个为起始姿态，对于姿态，可以调用<code>p.getQuaternionFromEuler</code>使用欧拉角定义其姿态</p>
-<p>另外，也可以使用<code>p.resetBasePositionAndOrientation</code>重置位姿</p>
-<h2 id="通过3D文件创建模型"><a href="#通过3D文件创建模型" class="headerlink" title="通过3D文件创建模型"></a>通过3D文件创建模型</h2><p><code>createVisualShape</code>负责创建视觉模型，<code>createCollisionShape</code>负责创建碰撞箱模型，而<code>createMultiBody</code>则是负责将视觉模型和碰撞箱模型整合在一起形成一个完整的物理模型对象，并可以加入一些额外的参数，比如质量，转动惯量。</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 创建过程中不渲染</span></span><br><span class="line">p.configureDebugVisualizer(p.COV_ENABLE_RENDERING, <span class="number">0</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 创建视觉模型和碰撞箱模型时共用的两个参数</span></span><br><span class="line">shift = [<span class="number">0</span>, -<span class="number">0.02</span>, <span class="number">0</span>]</span><br><span class="line">scale = [<span class="number">1</span>, <span class="number">1</span>, <span class="number">1</span>]</span><br><span class="line"></span><br><span class="line"><span class="comment"># 创建视觉形状</span></span><br><span class="line">visual_shape_id = p.createVisualShape(</span><br><span class="line">    shapeType=p.GEOM_MESH,</span><br><span class="line">    fileName=<span class="string">&quot;duck.obj&quot;</span>,</span><br><span class="line">    rgbaColor=[<span class="number">1</span>, <span class="number">1</span>, <span class="number">1</span>, <span class="number">1</span>],</span><br><span class="line">    specularColor=[<span class="number">0.4</span>, <span class="number">0.4</span>, <span class="number">0</span>],</span><br><span class="line">    visualFramePosition=shift,</span><br><span class="line">    meshScale=scale</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line"><span class="comment">#碰撞模型</span></span><br><span class="line">collision_shape_id = p.createCollisionShape(</span><br><span class="line">    shapeType=p.GEOM_MESH,</span><br><span class="line">    fileName=<span class="string">&quot;duck_vhacd.obj&quot;</span>,</span><br><span class="line">    collisionFramePosition=shift,</span><br><span class="line">    meshScale=scale</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line"><span class="comment">#使用createMultiBody将两者结合在一起</span></span><br><span class="line">p.createMultiBody(</span><br><span class="line">    baseMass=<span class="number">1</span>,</span><br><span class="line">    baseCollisionShapeIndex=collision_shape_id,</span><br><span class="line">    baseVisualShapeIndex=visual_shape_id,</span><br><span class="line">    basePosition=[<span class="number">0</span>, <span class="number">0</span>, <span class="number">2</span>],</span><br><span class="line">    useMaximalCoordinates=<span class="literal">True</span></span><br><span class="line">)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 创建结束，重新开启渲染</span></span><br><span class="line">p.configureDebugVisualizer(p.COV_ENABLE_RENDERING, <span class="number">1</span>)</span><br></pre></td></tr></table></figure>
-<p>对于创建的所有模型id，均可重复调用，因此可以多次使用<code>p.createMultiBody</code>创建多个一样的鸭子</p>
-<h1 id="开始模拟"><a href="#开始模拟" class="headerlink" title="开始模拟"></a>开始模拟</h1><h2 id="步进模拟"><a href="#步进模拟" class="headerlink" title="步进模拟"></a>步进模拟</h2><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 开始一千次迭代，也就是一千次交互，每次交互后停顿1/240</span></span><br><span class="line"><span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">1000</span>):</span><br><span class="line">    p.stepSimulation()</span><br><span class="line">    time.sleep(<span class="number">1</span> / <span class="number">240</span>)</span><br></pre></td></tr></table></figure>
-<p>利用正向动力学进行步进模拟。由于计算中模拟物理过程还是离散得模拟的，因此，使用<code>stepSimulation</code>可以看成是进行一次迭代步。可以理解为gym中的<code>env.step(action)</code>，使用<code>time.sleep</code>可以方便观察</p>
-<h2 id="实时模拟"><a href="#实时模拟" class="headerlink" title="实时模拟"></a>实时模拟</h2><p><code>setRealTimeSimulation</code>函数直接将物理引擎渲染的时间和RTC(real time clock)同步，这样做，就不需要使用<code>stepSimualtion</code>显式地执行模拟步了。引擎会根据RTC自动执行模拟步。这对于实时展示很有利:</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">p.setRealTimeSimulation(<span class="number">1</span>)</span><br><span class="line">p.setTimeStep(<span class="number">1</span>/<span class="number">240</span>)</span><br><span class="line"><span class="keyword">while</span> <span class="number">1</span>:</span><br><span class="line">    <span class="keyword">pass</span></span><br></pre></td></tr></table></figure>
-<h1 id="查看机器人信息"><a href="#查看机器人信息" class="headerlink" title="查看机器人信息"></a>查看机器人信息</h1><h2 id="位姿查看"><a href="#位姿查看" class="headerlink" title="位姿查看"></a>位姿查看</h2><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 获取位置与方向四元数</span></span><br><span class="line">cubePos, cubeOrn = p.getBasePositionAndOrientation(boxId)</span><br></pre></td></tr></table></figure>
-<h2 id="关节信息查看"><a href="#关节信息查看" class="headerlink" title="关节信息查看"></a>关节信息查看</h2><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br></pre></td><td class="code"><pre><span class="line">joint_num = p.getNumJoints(robot_id)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;r2d2的节点数量为：&quot;</span>, joint_num)</span><br><span class="line"></span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;r2d2的信息：&quot;</span>)</span><br><span class="line"><span class="keyword">for</span> joint_index <span class="keyword">in</span> <span class="built_in">range</span>(joint_num):</span><br><span class="line">    info_tuple = p.getJointInfo(robot_id, joint_index)</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;关节序号：<span class="subst">&#123;info_tuple[<span class="number">0</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            关节名称：<span class="subst">&#123;info_tuple[<span class="number">1</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            关节类型：<span class="subst">&#123;info_tuple[<span class="number">2</span>]&#125;</span>\n\  #4表示该关节为固定关节</span></span><br><span class="line"><span class="string">            机器人第一个位置的变量索引：<span class="subst">&#123;info_tuple[<span class="number">3</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            机器人第一个速度的变量索引：<span class="subst">&#123;info_tuple[<span class="number">4</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            保留参数：<span class="subst">&#123;info_tuple[<span class="number">5</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            关节的阻尼大小：<span class="subst">&#123;info_tuple[<span class="number">6</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            关节的摩擦系数：<span class="subst">&#123;info_tuple[<span class="number">7</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            slider和revolute(hinge)类型的位移最小值：<span class="subst">&#123;info_tuple[<span class="number">8</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            slider和revolute(hinge)类型的位移最大值：<span class="subst">&#123;info_tuple[<span class="number">9</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            关节驱动的最大值：<span class="subst">&#123;info_tuple[<span class="number">10</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            关节的最大速度：<span class="subst">&#123;info_tuple[<span class="number">11</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            节点名称：<span class="subst">&#123;info_tuple[<span class="number">12</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            局部框架中的关节轴系：<span class="subst">&#123;info_tuple[<span class="number">13</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            父节点frame的关节位置：<span class="subst">&#123;info_tuple[<span class="number">14</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            父节点frame的关节方向：<span class="subst">&#123;info_tuple[<span class="number">15</span>]&#125;</span>\n\</span></span><br><span class="line"><span class="string">            父节点的索引，若是基座返回-1：<span class="subst">&#123;info_tuple[<span class="number">16</span>]&#125;</span>\n\n&quot;</span>)</span><br></pre></td></tr></table></figure>
-<p><code>p.getNumJoints</code>返回关节数量，<code>p.getJointInfo</code>返回指定关节的信息</p>
-<h1 id="控制关节电机"><a href="#控制关节电机" class="headerlink" title="控制关节电机"></a>控制关节电机</h1><p>pybullet中控制机器人关节电机的API主要有两个：<code>setJointMotorControl2</code>与<code>setJointMotorControlArray</code>，这两个的用法基本一样，不同的是前者调用一次只能设置一台关节电机的参数，后者调用一次则可以设置一组关节电机的参数。</p>
-<ul>
-<li><code>setJointMotorControl2</code>有三个必选参数:（<code>setJointMotorControlArray</code>将对应参数替换为列表）<ul>
-<li>被控机器人id</li>
-<li>被控关节id（即关节序号索引info_tuple[0]）</li>
-<li>控制模式（可选POSITION_CONTROL, VELOCITY_CONTROL, TORQUE_CONTROL and PD_CONTROL）</li>
-</ul>
-</li>
-</ul>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> pybullet <span class="keyword">as</span> p</span><br><span class="line"><span class="keyword">import</span> time</span><br><span class="line"><span class="keyword">import</span> pybullet_data</span><br><span class="line"></span><br><span class="line"><span class="comment"># 连接物理引擎</span></span><br><span class="line">physicsCilent = p.connect(p.GUI)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 添加资源路径</span></span><br><span class="line">p.setAdditionalSearchPath(pybullet_data.getDataPath())</span><br><span class="line"></span><br><span class="line"><span class="comment"># 设置环境重力加速度</span></span><br><span class="line">p.setGravity(<span class="number">0</span>, <span class="number">0</span>, -<span class="number">10</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># 加载URDF模型，此处是加载蓝白相间的陆地</span></span><br><span class="line">planeId = p.loadURDF(<span class="string">&quot;plane.urdf&quot;</span>)</span><br><span class="line">plane_Pos,_ = p.getBasePositionAndOrientation(planeId)</span><br><span class="line"><span class="comment"># 加载机器人，并设置加载的机器人的位姿</span></span><br><span class="line">startPos = [<span class="number">0</span>, <span class="number">0</span>, plane_Pos[<span class="number">2</span>]+<span class="number">0.5</span>]</span><br><span class="line">startOrientation = p.getQuaternionFromEuler([<span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>])</span><br><span class="line">boxId = p.loadURDF(<span class="string">&quot;r2d2.urdf&quot;</span>, startPos, startOrientation)</span><br><span class="line"></span><br><span class="line">available_joints_indexes = [i <span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(p.getNumJoints(boxId)) <span class="keyword">if</span> p.getJointInfo(boxId, i)[<span class="number">2</span>] != p.JOINT_FIXED]</span><br><span class="line">wheel_joints_indexes = [i <span class="keyword">for</span> i <span class="keyword">in</span> available_joints_indexes <span class="keyword">if</span> <span class="string">&quot;wheel&quot;</span> <span class="keyword">in</span> <span class="built_in">str</span>(p.getJointInfo(boxId, i)[<span class="number">1</span>])]</span><br><span class="line"></span><br><span class="line">target_v = <span class="number">10</span>                   <span class="comment"># 电机达到的预定角速度（rad/s）</span></span><br><span class="line">max_force = <span class="number">10</span>                  <span class="comment"># 电机能够提供的力，这个值决定了机器人运动时的加速度，想禁用电机给0即可</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">1000</span>):</span><br><span class="line">    p.stepSimulation()</span><br><span class="line">    p.setJointMotorControlArray(</span><br><span class="line">        bodyUniqueId=boxId,</span><br><span class="line">        jointIndices=wheel_joints_indexes,</span><br><span class="line">        controlMode=p.VELOCITY_CONTROL,</span><br><span class="line">        targetVelocities=[target_v <span class="keyword">for</span> _ <span class="keyword">in</span> wheel_joints_indexes],</span><br><span class="line">        forces=[max_force <span class="keyword">for</span> _ <span class="keyword">in</span> wheel_joints_indexes]</span><br><span class="line">    )</span><br><span class="line">    time.sleep(<span class="number">1</span> / <span class="number">240</span>)         <span class="comment"># 模拟器一秒模拟迭代240步</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="comment"># 断开连接</span></span><br><span class="line">p.disconnect()</span><br></pre></td></tr></table></figure>
-<p>需要注意的是，当<strong>需要电机反转时，应该设定速度为负值，而力仍为正值</strong></p>
-<h1 id="相机跟踪"><a href="#相机跟踪" class="headerlink" title="相机跟踪"></a>相机跟踪</h1><p><code>p.resetDebugVisualizerCamera</code>通过设置相机欧拉角，和实时坐标，可以使其跟踪机器人一起运动：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">location, _ = p.getBasePositionAndOrientation(boxId)</span><br><span class="line">p.resetDebugVisualizerCamera(</span><br><span class="line">    cameraDistance=<span class="number">3</span>,</span><br><span class="line">    cameraYaw=<span class="number">110</span>,</span><br><span class="line">    cameraPitch=-<span class="number">30</span>,</span><br><span class="line">    cameraTargetPosition=location</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
-<p>如果想实现更复杂的跟踪（如机器人第一视角），可以结合<code>p.getJointState(),p.getLinkState()</code>通过获取多种坐标实现</p>
-<h1 id="状态保存与加载"><a href="#状态保存与加载" class="headerlink" title="状态保存与加载"></a>状态保存与加载</h1><ul>
-<li>saveState：将目前模拟器的状态保存到内存中，让这段程序后面可以随时读取内存中的这个模拟器状态，然后载入这个存档，因此saveState只需要指定模拟器环境ID，返回一个状态ID</li>
-<li>saveBullet：将状态保存到磁盘上，需要接受模拟器ID和路径</li>
-<li>restoreState：读取状态，上述两种都用此方法读，具体用法搜官方文档</li>
-</ul>
-<h1 id="碰撞检测"><a href="#碰撞检测" class="headerlink" title="碰撞检测"></a>碰撞检测</h1><p>为了简化碰撞检测，通常使用规则的几何物体代替机器人实际碰撞模型用于检测碰撞，在pybullet中，则使用AABB包围盒作为一个碰撞检测的长方体。<u>AABB包围盒的各条边都与坐标轴平行，那么我们只需要选取两个位于体对角线上的点就可以确定这个长方体</u>，并且当一个点位于这两点之间时，则可以视作发生碰撞</p>
-<ul>
-<li><p><code>getAABB</code>:默认返回基于世界坐标系的，指定机器人的AABB对角点（两个tuple）</p>
-</li>
-<li><p><code>getOverlappingObjects</code>:输入AABB对角点，返回与这个AABB模型发生碰撞的模型id和对应具体link的id</p>
-<p>注：其返回的是n个二元tuple，当未发生碰撞时，始终返回((1,-1),)，代表模型自己与自己重合，基于这个机制，可以通过以下方法判断是否碰撞：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">while</span> <span class="literal">True</span>:</span><br><span class="line">    p.stepSimulation()</span><br><span class="line">    P_min, P_max = p.getAABB(robot_id)</span><br><span class="line">    id_tuple = p.getOverlappingObjects(P_min, P_max)</span><br><span class="line">    <span class="keyword">if</span> <span class="built_in">len</span>(id_tuple) &gt; <span class="number">1</span>:</span><br><span class="line">        <span class="keyword">for</span> ID, _ <span class="keyword">in</span> id_tuple:</span><br><span class="line">            <span class="keyword">if</span> ID == robot_id:</span><br><span class="line">                <span class="keyword">continue</span></span><br><span class="line">            <span class="keyword">else</span>:</span><br><span class="line">                <span class="built_in">print</span>(<span class="string">f&quot;hit happen! hit object is <span class="subst">&#123;p.getBodyInfo(ID)&#125;</span>&quot;</span>)</span><br><span class="line">    sleep(<span class="number">1</span> / <span class="number">240</span>)</span><br></pre></td></tr></table></figure>
-</li>
-</ul>
-<p>其余相关函数：</p>
-<ul>
-<li><code>getContactPoints</code>:返回与一个物体接触的所有接触点</li>
-<li><code>getClosestPoints</code>:返回两个物体距离最近的点</li>
-<li><code>setCollisionFilterGroupMask</code>:忽略模型与模型之间碰撞</li>
-<li><code>setCollisionFilterPair</code>:忽略关节之间碰撞</li>
-</ul>
-
-      
-    </div>
-
-    
-    
-    
-      <footer class="post-footer">
-        <div class="post-eof"></div>
-      </footer>
-  </article>
-  
-  
-  
-
-      
-  
-  
-  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
-    <link itemprop="mainEntityOfPage" href="https://dhkkkkkk.github.io/2025/11/05/RL-1/">
-
-    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
-      <meta itemprop="image" content="/images/zoe.gif">
-      <meta itemprop="name" content="dhk">
-      <meta itemprop="description" content="记录一些学习日常">
-    </span>
-
-    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
-      <meta itemprop="name" content="小董的BLOG">
-    </span>
-      <header class="post-header">
-        <h2 class="post-title" itemprop="name headline">
-          
-            <a href="/2025/11/05/RL-1/" class="post-title-link" itemprop="url">强化学习</a>
-        </h2>
-
-        <div class="post-meta">
-		  
-		  
-            <span class="post-meta-item">
-              <span class="post-meta-item-icon">
-                <i class="far fa-calendar"></i>
-              </span>
-              <span class="post-meta-item-text">发表于</span>
-
-              <time title="创建时间：2025-11-05 16:28:49" itemprop="dateCreated datePublished" datetime="2025-11-05T16:28:49+08:00">2025-11-05</time>
-            </span>
-              <span class="post-meta-item">
-                <span class="post-meta-item-icon">
-                  <i class="far fa-calendar-check"></i>
-                </span>
-                <span class="post-meta-item-text">更新于</span>
-                <time title="修改时间：2025-11-06 19:14:12" itemprop="dateModified" datetime="2025-11-06T19:14:12+08:00">2025-11-06</time>
-              </span>
-
-          
-
-        </div>
-      </header>
-
-    
-    
-    
-    <div class="post-body" itemprop="articleBody">
-
-      
-          <h1 id="强化学习概念"><a href="#强化学习概念" class="headerlink" title="强化学习概念"></a>强化学习概念</h1><p>强化学习是一种解决控制任务（也称为决策问题）的框架，通过构建智能体，这些智能体通过与环境互动、试错并接收奖励（正面或负面）作为独特的反馈来从环境中学习。</p>
-<h2 id="强化学习框架"><a href="#强化学习框架" class="headerlink" title="强化学习框架"></a>强化学习框架</h2><p>在下图中，以机器人为例，agent则为机器人的控制中心，environment则可以为机器人的各个关节电机</p>
-<img src="/images/loading.png" data-original="/2025/11/05/RL-1/1.png" class title="This is an image"> 
-<p>当控制中心（agent）得到关节电机（environment）0时刻的角度（state）时，会控制其进行转动（action），在转动过后，t1时刻会产生一个新的角度，如果该转角达到了预期，则会产生一个奖励（reward）</p>
-<p>因此，强化学习的目标应该是<strong>最大化累积奖励</strong>，称为<strong><u>预期回报</u></strong>的最大化</p>
-<h3 id="状态和观测空间"><a href="#状态和观测空间" class="headerlink" title="状态和观测空间"></a>状态和观测空间</h3><ul>
-<li>状态（state）是对世界状态的完整描述，没有隐藏信息</li>
-<li>观测（observation）是对状态的<strong>部分描述</strong></li>
-</ul>
-<h3 id="行动空间"><a href="#行动空间" class="headerlink" title="行动空间"></a>行动空间</h3><p>行动空间是环境中所有可能行动（action）的合集，分为离散和连续行动。</p>
-<ul>
-<li>离散空间：可能的行动数量有限（例如游戏的移动只有上左下右）</li>
-<li>连续空间：可能的行动数量无限（例如汽车的移动方向）</li>
-</ul>
-<h3 id="奖励与折扣"><a href="#奖励与折扣" class="headerlink" title="奖励与折扣"></a>奖励与折扣</h3><p>强化学习中的唯一反馈是累积奖励，而在较早时间步上奖励更有可能发生，为了表达对不同时间步奖励的关心程度，在积累奖励中引入折扣率gamma：</p>
-<script type="math/tex; mode=display">
-R(\tau)=r_{t}+\gamma r_{t+1}+ \gamma^2 r_{t+2}+ \gamma^3r_{t+3}+...</script><p>gamma大多数情况介于0.95与0.99之间，越大代表折扣越小，即<strong>更关心长期奖励</strong>，反之成立。</p>
-<h3 id="任务类型"><a href="#任务类型" class="headerlink" title="任务类型"></a>任务类型</h3><ul>
-<li>情景式任务：存在起始与终结点的任务</li>
-<li>持续式任务：没有终止状态的任务</li>
-</ul>
-<h3 id="探索与利用"><a href="#探索与利用" class="headerlink" title="探索与利用"></a>探索与利用</h3><ul>
-<li>利用：利用已知信息来最大化奖励</li>
-<li>探索：通过随机行动探索环境，获取更多的信息</li>
-</ul>
-<p>简单来说，探索就是风险更大的获取奖励的方式，相比利用，可能获得更大奖励，但也可能<strong>获得更大惩罚（负奖励值）</strong>，因此，必须定义一个有助于<strong>权衡二者的规则</strong>。</p>
-<h2 id="强化学习的目标"><a href="#强化学习的目标" class="headerlink" title="强化学习的目标"></a>强化学习的目标</h2><p>我们需要得到一个函数，该函数在得到当前环境状态（state）时，会给出最优的行动（action）</p>
-<ul>
-<li>基于策略的方法：直接学习一个策略函数，该函数将定义<strong>每个状态到最佳动作的直接映射（或概率分布）</strong></li>
-<li>基于价值的方法：学习一个价值函数，该函数将每个状态映射到对应的一个预期价值，因此行动策略即“走向价值最高的状态”</li>
-</ul>
-<h1 id="Gymnasium"><a href="#Gymnasium" class="headerlink" title="Gymnasium"></a>Gymnasium</h1><p>Gymnasium是一个用于强化学习创建环境的库</p>
-<p>Gymnasium 的核心是 <code>Env</code>，一个表示强化学习理论中马尔可夫决策过程（MDP）的高级 Python 类（注意：这不是一个完美的重构，缺少 MDP 的几个组件）。该类为用户提供了开始新情节、采取行动和可视化智能体当前状态的能力。</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> gymnasium <span class="keyword">as</span> gym</span><br><span class="line"></span><br><span class="line">env = gym.make(<span class="string">&#x27;CartPole-v1&#x27;</span>) <span class="comment">#通过调用make函数返回一个env类，此处为倒立摆环境</span></span><br><span class="line">observation, info = env.reset() <span class="comment">#初始化环境</span></span><br></pre></td></tr></table></figure>
-<p>上述代码创建了一个倒立摆模型，现在我们可以通过<code>env.step()</code>对环境执行动作（action）：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">while</span> <span class="keyword">not</span> episode_over:</span><br><span class="line">    <span class="comment">#随机动作，对于倒立摆来说，其动作空间只有左0或右1，也就是说其动作空间为离散空间 </span></span><br><span class="line">    action = env.action_space.sample()</span><br><span class="line">    observation, reward, terminated, truncated, info = env.step(action)</span><br><span class="line">    total_reward += reward</span><br><span class="line">    episode_over = terminated <span class="keyword">or</span> truncated</span><br></pre></td></tr></table></figure>
-<p>对于step的返回如下，对于每个环境，其返回的各元素具体内容都不同：</p>
-<ul>
-<li><code>observation</code>：新状态 (st+1)，取决于环境，对于倒立摆，其为(4,)，分别为小车位置、速度、杆角度、角速度</li>
-<li><code>reward</code>：执行动作后获得的奖励</li>
-<li><code>terminated</code>：指奖励是否到达阈值</li>
-<li><code>truncated</code>：指环境是否因超出边界而结束，对于倒立摆，杆角度过大、小车位置超出屏幕或时间到达上限都会结束</li>
-<li><code>info</code>：一个提供额外信息的字典（取决于环境）。</li>
-</ul>
-<h2 id="月球车实践"><a href="#月球车实践" class="headerlink" title="月球车实践"></a>月球车实践</h2><p>首先创建对应环境，对于月球车，其奖励方案较为复杂，具体可查阅<a target="_blank" rel="noopener" href="https://gymnasium.org.cn/environments/box2d/lunar_lander/">月球着陆器 - Gymnasium 文档 - Gymnasium 文档</a></p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> gymnasium <span class="keyword">as</span> gym</span><br><span class="line"></span><br><span class="line">lunar = gym.make(<span class="string">&quot;LunarLander-v3&quot;</span>)</span><br><span class="line">lunar.reset()</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Observation Space Shape&quot;</span>, lunar.observation_space.shape) <span class="comment">#环境形状</span></span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Sample observation&quot;</span>, lunar.observation_space.sample())<span class="comment">#随机取一个环境观测值</span></span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Action Space Shape&quot;</span>, lunar.action_space) <span class="comment">#动作空间形状</span></span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Action Space Sample&quot;</span>, lunar.action_space.sample()) <span class="comment">#随机取动作空间</span></span><br></pre></td></tr></table></figure>
-<p>现在我们已经有了环境、可执行的动作以及奖励，就差引入agent进行强化学习，这里我们引入stable_baselines3库中的PPO深度强化学习方法：</p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">model = sb3.PPO(<span class="string">&#x27;MlpPolicy&#x27;</span>, lunar, verbose=<span class="number">1</span>,device=<span class="string">&#x27;cpu&#x27;</span>)</span><br><span class="line"><span class="comment">#PPO算法在cpu的表现上更好</span></span><br><span class="line">model.learn(total_timesteps=<span class="number">1000000</span>)</span><br><span class="line">model.save(<span class="string">&quot;ppo&quot;</span>)</span><br></pre></td></tr></table></figure>
-<p>对于强化学习，其总学习时长不再由epoch决定，有以下几个关键的训练参数：</p>
-<ul>
-<li><p>total_timesteps：指<strong>整个训练过程中</strong>模型一共会与环境交互多少个时间步</p>
-</li>
-<li><p>n_step：每个rollout的长度，可以将其<strong>理解为训练数据集的大小</strong>，只不过在强化学习中数据集在不断更新，数据集更新次数为<code>total_timesteps\n_step</code></p>
-<p>（注：当在rollout的过程中如果环境终止而时间步未达到<code>n_step</code>，则会立即reset环境继续采样）</p>
-</li>
-<li><p>batchsize：每次<strong>梯度更新</strong>的数据长度，即将<code>n_step</code>切分为<code>n_step/batchsize</code>份，与常规深度学习同理</p>
-</li>
-<li><p>n_epoch：对于每个数据集，其都会重复利用<code>n_epoch</code>次，但每次数据集都会被打乱</p>
-</li>
-</ul>
-<p>综上所述，深度强化学习的训练相比于一般深度学习，多了一个类似“更新数据集的操作”（即rollout），除此之外其他的操作是类似的</p>
-<p><strong><u>由于笔者暂时未接触其他强化学习算法，因此以上结论均只针对PPO</u></strong></p>
-<h3 id="可视化"><a href="#可视化" class="headerlink" title="可视化"></a>可视化</h3><p>在训练完成后，我们可以通过动画观察模型训练效果：<strong>（设置<code>render_mode=&quot;human&quot;</code>）</strong></p>
-<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> gymnasium <span class="keyword">as</span> gym</span><br><span class="line"><span class="keyword">from</span> stable_baselines3 <span class="keyword">import</span> PPO</span><br><span class="line"></span><br><span class="line">env = gym.make(<span class="string">&quot;LunarLander-v3&quot;</span>, render_mode=<span class="string">&quot;human&quot;</span>)</span><br><span class="line">model = PPO.load(<span class="string">&quot;ppo&quot;</span>, env=env,device=<span class="string">&quot;cpu&quot;</span>)</span><br><span class="line"></span><br><span class="line">obs, info = env.reset()</span><br><span class="line">total_reward = <span class="number">0</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">for</span> _ <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">1000</span>):	<span class="comment">#随便取的值，可能会执行多次episode</span></span><br><span class="line">    action, _ = model.predict(obs, deterministic=<span class="literal">True</span>)</span><br><span class="line">    obs, reward, terminated, truncated, info = env.step(action)</span><br><span class="line">    total_reward += reward</span><br><span class="line">    <span class="keyword">if</span> terminated <span class="keyword">or</span> truncated:</span><br><span class="line">        obs, info = env.reset()</span><br><span class="line">        <span class="built_in">print</span>(<span class="string">f&quot;episode reward:<span class="subst">&#123;total_reward&#125;</span>&quot;</span>)</span><br><span class="line">        total_reward = <span class="number">0</span></span><br><span class="line">env.close()</span><br></pre></td></tr></table></figure>
-
-      
-    </div>
-
-    
-    
-    
-      <footer class="post-footer">
-        <div class="post-eof"></div>
-      </footer>
-  </article>
-  
-  
-  
-
   
   <nav class="pagination">
-    <a class="extend prev" rel="prev" href="/page/4/"><i class="fa fa-angle-left" aria-label="上一页"></i></a><a class="page-number" href="/">1</a><span class="space">&hellip;</span><a class="page-number" href="/page/4/">4</a><span class="page-number current">5</span><a class="page-number" href="/page/6/">6</a><span class="space">&hellip;</span><a class="page-number" href="/page/25/">25</a><a class="extend next" rel="next" href="/page/6/"><i class="fa fa-angle-right" aria-label="下一页"></i></a>
+    <a class="extend prev" rel="prev" href="/page/4/"><i class="fa fa-angle-left" aria-label="上一页"></i></a><a class="page-number" href="/">1</a><span class="space">&hellip;</span><a class="page-number" href="/page/4/">4</a><span class="page-number current">5</span><a class="page-number" href="/page/6/">6</a><span class="space">&hellip;</span><a class="page-number" href="/page/26/">26</a><a class="extend next" rel="next" href="/page/6/"><i class="fa fa-angle-right" aria-label="下一页"></i></a>
   </nav>
 
 
@@ -668,7 +723,7 @@ R(\tau)=r_{t}+\gamma r_{t+1}+ \gamma^2 r_{t+2}+ \gamma^3r_{t+3}+...</script><p>g
       <div class="site-state-item site-state-posts">
           <a href="/archives/">
         
-          <span class="site-state-item-count">75</span>
+          <span class="site-state-item-count">77</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -838,11 +893,11 @@ R(\tau)=r_{t}+\gamma r_{t+1}+ \gamma^2 r_{t+2}+ \gamma^3r_{t+3}+...</script><p>g
         pbOptions.networks = "Wechat,QQZone,Weibo,Douban,Twitter,Facebook";
       new needShareButton('#needsharebutton-postbottom', pbOptions);
   </script>
-<script>
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","tagMode":false,"log":false,"model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"right","width":150,"height":300},"mobile":{"show":true}});</script><script>
             window.imageLazyLoadSetting = {
                 isSPA: false,
                 preloadRatio: 1,
                 processImages: null,
             };
-        </script><script>window.addEventListener("load",function(){var t=/\.(gif|jpg|jpeg|tiff|png)$/i,r=/^data:image\/[a-z]+;base64,/;Array.prototype.slice.call(document.querySelectorAll("img[data-original]")).forEach(function(a){var e=a.parentNode;"A"===e.tagName&&(e.href.match(t)||e.href.match(r))&&(e.href=a.dataset.original)})});</script><script>!function(n){n.imageLazyLoadSetting.processImages=o;var e=n.imageLazyLoadSetting.isSPA,i=n.imageLazyLoadSetting.preloadRatio||1,r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]"));function o(){e&&(r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]")));for(var t,a=0;a<r.length;a++)0<=(t=(t=r[a]).getBoundingClientRect()).bottom&&0<=t.left&&t.top<=(n.innerHeight*i||document.documentElement.clientHeight*i)&&function(){var t,e,n,i,o=r[a];t=o,e=function(){r=r.filter(function(t){return o!==t})},n=new Image,i=t.getAttribute("data-original"),n.onload=function(){t.src=i,e&&e()},t.src!==i&&(n.src=i)}()}o(),n.addEventListener("scroll",function(){var t,e;t=o,e=n,clearTimeout(t.tId),t.tId=setTimeout(function(){t.call(e)},500)})}(this);</script><script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","tagMode":false,"log":false,"model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"right","width":150,"height":300},"mobile":{"show":true}});</script></body>
+        </script><script>window.addEventListener("load",function(){var t=/\.(gif|jpg|jpeg|tiff|png)$/i,r=/^data:image\/[a-z]+;base64,/;Array.prototype.slice.call(document.querySelectorAll("img[data-original]")).forEach(function(a){var e=a.parentNode;"A"===e.tagName&&(e.href.match(t)||e.href.match(r))&&(e.href=a.dataset.original)})});</script><script>!function(n){n.imageLazyLoadSetting.processImages=o;var e=n.imageLazyLoadSetting.isSPA,i=n.imageLazyLoadSetting.preloadRatio||1,r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]"));function o(){e&&(r=Array.prototype.slice.call(document.querySelectorAll("img[data-original]")));for(var t,a=0;a<r.length;a++)0<=(t=(t=r[a]).getBoundingClientRect()).bottom&&0<=t.left&&t.top<=(n.innerHeight*i||document.documentElement.clientHeight*i)&&function(){var t,e,n,i,o=r[a];t=o,e=function(){r=r.filter(function(t){return o!==t})},n=new Image,i=t.getAttribute("data-original"),n.onload=function(){t.src=i,e&&e()},t.src!==i&&(n.src=i)}()}o(),n.addEventListener("scroll",function(){var t,e;t=o,e=n,clearTimeout(t.tId),t.tId=setTimeout(function(){t.call(e)},500)})}(this);</script></body>
 </html>
