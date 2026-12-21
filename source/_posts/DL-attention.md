@@ -501,5 +501,10 @@ causal mask**<u>仅出现</u>**在decoder的self-attention阶段，其目的是�
 
 因此，对于不需要重复生成的k，v向量，使用cache将其存储起来，这样做的好处是提高推理速度，但cache的额外引入也会在长序列任务中导致显存的飙升
 
+对于流式的实时任务，以语音识别举例
+
+* Encoder：用于处理输入音频，对于实时任务，通常是将输入划分为固定帧长的chunk，新chunk的Q会对自己和历史chunk的K，V进行注意力计算。因此，Encoder需要维护的则是**每个chunk的K，V cache**
+* Decoder，用于生成语音文本。在自注意力阶段，最新token的Q会与自身和历史的KV进行注意力计算；而在交叉注意力阶段，会将自注意力输出用于计算Q，将encoder每个chunk的输出用于计算K，V（每个chunk对应一个K，V矩阵，类似token，不过一个token只会生成向量，而chunk是直接为矩阵）。总结一下，就是**Decoder需要维护每个token的K，V cache<u>以及</u>encoder每个chunk输出在decoder的交叉注意力中生成的K，V cache**
+
 
 

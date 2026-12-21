@@ -15,7 +15,7 @@ $$
 $$
 其中c为声速，δ为后续阵元相对参考阵元的间距（针对复杂阵元δ不为定值），θ为信号入射角度，将其反应到信号的相位变化上（假设输入为单频信号）：
 
-*早到的信号相位为**正**，表示相位超前，晚到的则为**负**（即下述场景）*
+由上图可知，对于相对于参考点更晚到达的信号，其t为正值，因此导向矢量中**<u>取负相位来表示延后</u>**
 $$
 y(n) = \left[ x(n),\ x(n)e^{-j2\pi f_0\frac{\delta\cos(\theta_d)}{c}},\ x(n)e^{-j2\pi f_0\frac{2\delta\cos(\theta_d)}{c}},\ \cdots,\ x(n)e^{-j2\pi f_0\frac{(M-1)\delta\cos(\theta_d)}{c}} \right]  \\ = \left[ 1,\ e^{-j2\pi f_0\frac{\delta\cos(\theta_d)}{c}},\ e^{-j2\pi f_0\frac{2\delta\cos(\theta_d)}{c}},\ \cdots,\ e^{-j2\pi f_0\frac{(M-1)\delta\cos(\theta_d)}{c}} \right]x(n) \\
 =a(\theta_d) \cdot x(n)
@@ -68,11 +68,11 @@ $$
 
 在原来的单快拍计算中：
 $$
-P_{single} = |\mathbf{w} \mathbf{Y}|^2 = (\mathbf{w} \mathbf{Y})(\mathbf{w} \mathbf{Y})^H= \mathbf{w} \mathbf{Y} \mathbf{Y}^H \mathbf{w}^H
+P_{single} = |\mathbf{w^H} \mathbf{Y}|^2 = (\mathbf{w^H} \mathbf{Y})(\mathbf{w^H} \mathbf{Y})^H= \mathbf{w^H} \mathbf{Y} \mathbf{Y}^H \mathbf{w}
 $$
 当引入CSM后并加入对能量取平均，则有：
 $$
-P_{multi} = \mathbf{w} E[\mathbf{Y} \mathbf{Y}^H] \mathbf{w}^H = \mathbf{w} \mathbf{C} \mathbf{w}^H
+P_{multi} = \mathbf{w}^H E[\mathbf{Y} \mathbf{Y}^H] \mathbf{w}= \mathbf{w}^H \mathbf{C} \mathbf{w}
 $$
 因此对于延迟权重向量（矩阵）W，其与单快拍计算中的完全一致，连形状都不用变。
 
